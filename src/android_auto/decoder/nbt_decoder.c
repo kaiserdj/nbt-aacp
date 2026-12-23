@@ -3755,24 +3755,64 @@ static int debug_interaction(long long now)
 
 /* 2: reverse just engaged (for 1 s), 1: parking assistant on, 0: neither.
  * Our picture has to stop at once: the window server needs about 0.25 s of silence from our stream before the
- * camera's stream starts, otherwise it asserts when the camera closes and the head unit resets (DECODER.md). */
+ * camera's stream starts, otherwise it asserts when the camera closes and the head unit resets (DECODER.md).
+ * Cars without a rear camera or PDC (e.g. base MINI F56) otherwise flash black for 1 s on every shift into R:
+ * the first reverse of a boot still arms the 1 s hide (so camera cars with broken PDC sensors stay safe), and if
+ * we stay in R for the full 1 s without seeing PDC, BMW's video stream, or iDrive hiding our page, preemptive
+ * reverse hide is auto-disabled for the rest of the boot (re-enabled if PDC or BMW video appears later).
+ * Optional override: RT_DIR "/decoder.noreversehide" skips even the first reverse. PDCStatus == PDC_ON still hides
+ * immediately at all times. */
 static int camera_coming(long long now)
 {
-    static long long read_at, reverse_until;
+    static long long read_at, opt_at, reverse_until;
     static int gear = -1, pdc = -1;
+    static int no_cam_auto, no_rev_hide, rev_armed, rev_saw_display, rev_stayed_in_r;
+    if (now >= opt_at) {
+        opt_at = now + 2000;
+        no_rev_hide = access(RT_DIR "/decoder.noreversehide", F_OK) == 0;
+    }
     if (now >= read_at) {
         read_at = now + 20;
         /* the plugin empties the file before writing: no number keeps the last value */
         const int g = car_value(GEAR_FILE), p = car_value(PDC_FILE);
+        if (p >= 0) {
+            if (p == PDC_ON && no_cam_auto) {
+                no_cam_auto = 0;
+                say("reverse: park display seen, preemptive reverse hide re-enabled");
+            }
+            pdc = p;
+        }
+        if (g_bmw_video && no_cam_auto) {
+            no_cam_auto = 0;
+            say("reverse: BMW video stream seen, preemptive reverse hide re-enabled");
+        }
         if (g >= 0) {
-            if (g == GEAR_REVERSE && gear != GEAR_REVERSE)
-                reverse_until = now + 1000;
+            if (g == GEAR_REVERSE && gear != GEAR_REVERSE) {
+                if (!no_rev_hide && !no_cam_auto) {
+                    reverse_until = now + 1000;
+                    rev_armed = 1;
+                    rev_saw_display = 0;
+                    rev_stayed_in_r = 1;
+                }
+            } else if (rev_armed && g != GEAR_REVERSE) {
+                rev_stayed_in_r = 0;
+            }
             gear = g;
         }
-        if (p >= 0)
-            pdc = p;
+        if (rev_armed) {
+            if (pdc == PDC_ON || g_bmw_video || access(HIDDEN_FILE, F_OK) == 0)
+                rev_saw_display = 1;
+            if (now >= reverse_until) {
+                if (!rev_saw_display && rev_stayed_in_r) {
+                    no_cam_auto = 1;
+                    say("reverse: stayed in R for 1 s with no camera or park display, disabling preemptive reverse hide");
+                }
+                rev_armed = 0;
+                rev_stayed_in_r = 0;
+            }
+        }
     }
-    return now < reverse_until ? 2 : pdc == PDC_ON;
+    return now < reverse_until ? 2 : (pdc == PDC_ON ? 1 : 0);
 }
 
 static void window_policy_locked(void);
