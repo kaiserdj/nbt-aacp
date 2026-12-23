@@ -110,6 +110,7 @@ const double kHudFoundScale = 0.66, kHudFoundCx = 58, kHudFoundCy = 45;
 const double k6waCx = 86, k6waCy = 72;
 bool g_xf = false;                                   // polyline(): map the 6WA cluster geometry onto the HUD surface
 volatile int g_probeFktDone = 0, g_probeFktHasC01 = 0, g_probeC04 = -1, g_probeC04Op = -1;
+volatile int g_probeTxFail = 0;                      // kTxStatus for 0x0101 (no MOST cluster, e.g. MINI BKombi)
 volatile int g_probe15 = -1;                         // C04 on 0x15 (cdetect::colourLayout): -2 asked, 0 / 1 its answer
 volatile bool g_probe15Later = false;                // ... a refusal that may be another answer later (cdetect::askAgain)
 volatile unsigned g_listStart = 0;                   // which 6WA its function list says (cdetect::listStart)
@@ -155,6 +156,7 @@ void gvForget(unsigned inst) { for (int t = 0; inst < 0x40 && t < 2; ++t) memset
 const char* const kNav = "/fs/ram3/nbt-aa-native/nav.state";
 const char* const kAaState = "/fs/ram3/nbt-aa-state";
 const char* const kCoded6wa = "/fs/ram3/nbt-aa-kombi-6wa";   // aa_entry_plugin: iDrive is coded for a 6WA's guidance
+const char* const kClusterNone = "/fs/ram3/nbt-cluster-none";
 const char* const kNavOff = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/cluster-nav-off";
 // A plain 6WA's drawing (g_wide6wa), tried live in the car (owner 2026-12-19: the arrows too far left, over the car's own
 // sign column, and a little big; where the speed sign and the alert go), from nbt_remote's Cluster page:
@@ -546,6 +548,12 @@ struct OneTerminal {
 // --bench: time from sending an ImageAddBitmap to its answer
 volatile unsigned g_benchInst = 0; volatile int g_benchOp = -1; volatile long long g_benchT = 0;
 void onMsg(const nbt::most::View& m, nbt::most::MsgClass cls, void*) {
+    // Non-MOST clusters (e.g. MINI BKombi / kombi_low) bounce 0x0101 requests back as kTxStatus with swapped addresses
+    // (0101 -> our device). Check both src and dst.
+    if (cls == nbt::most::kTxStatus && (m.src == g_kombi || m.dst == g_kombi) && m.fblock == kFb) {
+        g_probeTxFail = 1;
+        return;
+    }
     if (m.fblock == kFb && m.inst == 0 && (m.src & 0xFF00u) == 0x0100u && !g_kombiSure &&
         (m.op == 0xC || m.op == 0xD || m.op == 0x9 || m.op == 0xF)) {
         if (cdetect::notHere(m.op, m.data, m.len)) { if (m.src == g_kombi) g_notHere = true; }
@@ -803,7 +811,8 @@ void askElsewhere() {
     for (uint16_t a = kKombiUsual; a <= kKombiUsual + 4; ++a)
         if (a != g_kombi) mostGet(a, kFb, 0x000);
 }
-void detectCluster() {
+// Returns false when MOST 0x0101 is unreachable (kTxStatus with no reply), e.g. MINI BKombi / base KOMBI.
+bool detectCluster() {
     const uint16_t first = g_kombi;
     mostGet(g_kombi, kFb, 0x000);
     std::vector<uint8_t> b; put16(b, kArea); b.push_back(1);
@@ -812,6 +821,7 @@ void detectCluster() {
     // a 6WA answers this C04 with op=F 05 only ~3.3 s later; the old 2 s wait gave up before that (cluster_detect.hpp)
     bool again = false, others = false;
     while (cdetect::waiting(g_probeFktDone != 0, g_probeC04, nowMs() - tq) && !g_stop) {
+        if (g_probeTxFail && !g_kombiSure && !g_probeFktDone && g_probeC04 < 0) break;
         if (!again && g_kombi != first) {   // it is somewhere else: what is still open, asked there
             again = true;
             if (!g_probeFktDone) mostGet(g_kombi, kFb, 0x000);
@@ -822,6 +832,11 @@ void detectCluster() {
         }
         usleep(cdetect::kStepMs * 1000);
     }
+    if (g_probeTxFail && !g_kombiSure && !g_probeFktDone && g_probeC04 < 0) {
+        if (FILE* f = fopen(kClusterNone, "w")) { fputs("no-most-0101\n", f); fclose(f); }
+        printf("[cluster] MOST %04X not reachable (txstatus) -> no MOST cluster (e.g. MINI BKombi / base KOMBI), guidance disabled\n", g_kombi);
+        return false;
+    }
     if (cdetect::is6wa(g_probeFktDone != 0, g_probeFktHasC01 != 0, g_probeC04)) g_6wa = true;
     printf("[cluster] detected %s (FktIDs=%d C01=%d C04(17)=%d, its op %d, after %lld ms)\n",
            g_6wa ? "6WA" : "6WB", g_probeFktDone, g_probeFktHasC01, g_probeC04, g_probeC04Op,
@@ -830,6 +845,7 @@ void detectCluster() {
     printf("[cluster] FktIDs answer, %u bytes:", (unsigned)g_probeFktLen);
     for (size_t i = 0; i < g_probeFktLen; ++i) printf(" %02X", g_probeFktRaw[i]);
     printf("\n");
+    return true;
 }
 // ---- nav.state's lanes: per lane its shape and whether to take it ------------------------------------------------------
 struct Lane { int shape; bool take; };
@@ -1926,13 +1942,14 @@ int main(int argc, char** argv) {
     for (int w = 0; w < 50 && g_most.state() != nbt::most::kUp && !g_stop; ++w) usleep(100000);
     if (g_most.state() != nbt::most::kUp) { printf("[cluster] MOST link not up\n"); return 3; }
     printf("[cluster] v2 up, own device 0x%04X\n", g_most.deviceId());
+    unlink(kClusterNone);
     if (forceCluster == 1) { g_6wa = true; printf("[cluster] forced 6WA\n"); }
     else if (forceCluster == 2) { g_6wa = false; printf("[cluster] forced 6WB\n"); }
     else {
-        detectCluster();
+        if (!detectCluster()) { fflush(stdout); _exit(0); }
         for (int again = 0; again < 8 && cdetect::silent(g_probeFktDone != 0, g_probeC04) && !g_stop; ++again) {   // 6 s each
             printf("[cluster] no answer at all: asked again\n");
-            detectCluster();
+            if (!detectCluster()) { fflush(stdout); _exit(0); }
         }
     }
     g_fastTx = true;
