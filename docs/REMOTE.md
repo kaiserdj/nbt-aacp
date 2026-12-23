@@ -92,7 +92,7 @@ Restart the program after a change. The Password and Language pages write into i
 | `port` | 1 to 65535, see below | `8000` |
 | `bind` | the address it listens on; `0.0.0.0`: all of the car's, `127.0.0.1`: only from the car | `0.0.0.0` |
 | `user`, `password` | 1 to 64 printable characters | `admin`, `admin` |
-| `language` | a folder of `lang/`: `en-US`, `ro-RO` | `en-US` |
+| `language` | `auto`: iDrive's language (`/fs/ram3/nbt-aa-language`, from the plugin) when `lang/` has it, else one of the same language (`es-MX`: `es-ES`), else English. Or a folder of `lang/`: `en-US`, `es-ES`, `ro-RO` | `auto` |
 | `stream` | the picture's name in its address | `idrive` |
 | `fps` | pictures a second while a page is open, 0.1 to 30 | `1` |
 | `max_fps` | the most a page may choose, and for 1.2 s after a key | `30` |
