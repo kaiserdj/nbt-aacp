@@ -1,6 +1,7 @@
 """Build the local NbtAndroidAuto plugin package (XML, manifest, text/image zips). Never installs anything.
 Usage: python make_aa_entry_resources.py <output-dir>   (libNbtAndroidAuto.so is built separately in the QNX VM)
-Text ids 2..9 are the status lines (50..56, 230..: the settings pages; checkbox texts are in the XML) the plugin switches between (aa_entry_plugin.cpp kTxt*)."""
+Text ids 2..9 are the status lines (50..56, 230..: the settings pages) the plugin switches between (aa_entry_plugin.cpp kTxt*);
+the rows whose text is only in the XML (checkboxes, selection options) get theirs here, at build time (STATIC_FIRST)."""
 from pathlib import Path
 import shutil
 import sys
@@ -10,9 +11,8 @@ import xml.etree.ElementTree as ET
 source = Path(__file__).resolve().parent
 output = Path(sys.argv[1]).resolve()
 output.mkdir(parents=True, exist_ok=True)
-for name in ('NbtAndroidAuto.xml', 'NbtAndroidAuto.manifest'):
-    ET.parse(source / name)
-    shutil.copyfile(source / name, output / name)
+ET.parse(source / 'NbtAndroidAuto.manifest')
+shutil.copyfile(source / 'NbtAndroidAuto.manifest', output / 'NbtAndroidAuto.manifest')
 # keep every line short: the page shows about 25 characters per line (car 2026-11-08)
 GERMAN = {
     1: 'CarPlay / Android Auto',
@@ -249,16 +249,147 @@ ENGLISH = {
     302: 'Could not queue the uninstall',
     303: '(no entries)',
 }
+# Spanish (es-ES / es-US): keyed by the English text (as the web page's lang/es-ES/*.json), for ENGLISH's ids and the
+# XML's checkbox rows alike; a text missing here (or changed in English) stays English. Status lines (2..9) <= 25 chars,
+# menu rows <= 45 chars.
+SPANISH = {
+    'Connect phone via USB': 'Conecta el móvil por USB',
+    'No phone connected': 'Sin teléfono conectado',
+    'Starting ...': 'Iniciando ...',
+    'Device connected': 'Dispositivo conectado',
+    'Reconnect the phone': 'Reconecta el teléfono',
+    'Unsupported device': 'Dispositivo no compatible',
+    'Service not running': 'Servicio detenido',
+    'Connect only the phone': 'Conecta solo el teléfono',
+    'Picture mode': 'Modo de imagen',
+    'Split screen': 'Pantalla dividida',
+    'Full width': 'Ancho completo',
+    'Tip: 16:9 + split screen': 'Consejo: 16:9 + dividida',
+    'Widescreen: a bit softer': 'Panorámico: algo suave',
+    'To switch: unplug phone': 'Cambiar: desconecta móvil',
+    'Split screen (active)': 'Pantalla dividida (activa)',
+    'Full width (active)': 'Ancho completo (activo)',
+    'Picture mode saved': 'Modo de imagen guardado',
+    'Restart service': 'Reiniciar servicio',
+    'Service restarting': 'Reiniciando servicio',
+    'Restart system': 'Reiniciar sistema',
+    'Reboot head unit now?': '¿Reiniciar la unidad ahora?',
+    'Restart now': 'Reiniciar ahora',
+    'Rebooting ...': 'Reiniciando ...',
+    'Not yet: 30 s after boot': 'Espera 30 s tras arrancar',
+    'Restart already running': 'Reinicio ya en curso',
+    'Open the page again': 'Abre la página de nuevo',
+    'Diagnostic server not reachable': 'Servidor de diagnóstico inaccesible',
+    'Reset refused by the unit': 'Reinicio rechazado por la unidad',
+    'No answer from diagnostic server': 'Sin respuesta del servidor de diagnóstico',
+    'Start at boot: on': 'Iniciar al arrancar: sí',
+    'Start at boot: off': 'Iniciar al arrancar: no',
+    'Setting saved': 'Ajuste guardado',
+    'Start at boot': 'Iniciar al arrancar',
+    'Show widget at startup: on': 'Widget al inicio: sí',
+    'Show widget at startup: off': 'Widget al inicio: no',
+    'Show widget at startup': 'Mostrar widget al inicio',
+    'Decoder: Software': 'Decodificador: Software',
+    'Decoder: Hardware': 'Decodificador: Hardware',
+    'Decoder': 'Decodificador',
+    'Widget size: Full width': 'Tamaño del widget: Ancho completo',
+    'Widget size: Small': 'Tamaño del widget: Pequeño',
+    'Widget size: Trip only': 'Tamaño del widget: Solo viaje',
+    'Widget size: Car only': 'Tamaño del widget: Solo vehículo',
+    'Widget size': 'Tamaño del widget',
+    'Please restart the system': 'Reinicia el sistema',
+    'Settings': 'Ajustes',
+    'Reset': 'Restablecer',
+    'Reset all values?': '¿Restablecer todos los valores?',
+    'Yes': 'Sí',
+    'No': 'No',
+    'Reboot': 'Reiniciar',
+    'Listen to CarPlay / Android Auto': 'Escuchar CarPlay / Android Auto',
+    'Listen to Apple CarPlay': 'Escuchar Apple CarPlay',
+    'Listen to Android Auto': 'Escuchar Android Auto',
+    'Press OPTION for': 'Pulsa OPTION para',
+    'Settings.': 'Ajustes.',
+    'Options marked * apply after System > Reboot': 'Los ajustes * aplican tras Sistema > Reiniciar',
+    'Hold BACK to go to': 'Mantén BACK para volver',
+    'previous screen in iDrive.': 'a la pantalla anterior.',
+    'About': 'Acerca de',
+    'NBT AACP, CarPlay and Android Auto for BMW NBT': 'NBT AACP, CarPlay y Android Auto para NBT',
+    '\u00a9 2026 Valentin Radu. All rights reserved.': '\u00a9 2026 Valentin Radu. Derechos reservados.',
+    'This is free software, non-commercial use only.': 'Software libre, solo uso no comercial.',
+    'Reboot and use slot A': 'Reiniciar y usar ranura A',
+    'Reboot and use slot B': 'Reiniciar y usar ranura B',
+    'Reboot head unit and use slot A?': '¿Reiniciar la unidad y usar ranura A?',
+    'Reboot head unit and use slot B?': '¿Reiniciar la unidad y usar ranura B?',
+    'Logging': 'Registro',
+    '* Applies after a reboot': '* Se aplica tras reiniciar',
+    'Dead reckoning': 'Navegación estimada',
+    'Reset dead reckoning learning': 'Reiniciar aprendizaje de estima',
+    'Reset dead reckoning learning?': '¿Reiniciar aprendizaje de navegación estimada?',
+    'Connections': 'Conexiones',
+    'Display': 'Pantalla',
+    'Sound': 'Sonido',
+    'Interaction': 'Interacción',
+    'Navigation': 'Navegación',
+    'System': 'Sistema',
+    'Wired (uses USB)': 'Por cable (USB)',
+    'Wireless (uses Bluetooth and Wi-Fi)': 'Inalámbrico (Bluetooth y Wi-Fi)',
+    'Use CarPlay / Android Auto over USB with:': 'Usar CarPlay / Android Auto por USB con:',
+    'Manage USB devices': 'Gestionar dispositivos USB',
+    'Forget the following USB devices:': 'Olvidar estos dispositivos USB:',
+    'OK': 'Aceptar',
+    'Use CarPlay / Android Auto wirelessly with:': 'Usar CarPlay / Android Auto sin cables con:',
+    'Manage Bluetooth devices': 'Gestionar dispositivos Bluetooth',
+    'Bring session to front': 'Traer sesión al frente',
+    'Reboot head unit for changes to take effect.': 'Reinicia la unidad para aplicar los cambios.',
+    'Keep telephone connected': 'Mantener teléfono conectado',
+    'Layout': 'Diseño de pantalla',
+    'Driver side': 'Lado del conductor',
+    'Suggested Appearance': 'Apariencia sugerida',
+    'Overlay': 'Superposición',
+    'Show volume changes': 'Mostrar cambios de volumen',
+    'Playback method': 'Método de reproducción',
+    'Forward controller buttons when a session is running': 'Reenviar botones del mando durante la sesión',
+    'Forward buttons': 'Reenviar botones',
+    'BMW app': 'App BMW',
+    'Developer Options': 'Opciones de desarrollo',
+    'Uninstall': 'Desinstalar',
+    'Uninstall CarPlay / Android Auto support?': '¿Desinstalar CarPlay / Android Auto?',
+    'Could not queue the uninstall': 'No se pudo programar la desinstalación',
+    # XML-only checkbox texts (assigned text IDs at build time below)
+    'Limit supplied power for connected device': 'Limitar energía suministrada al dispositivo',
+    'Show overlay on the left side': 'Mostrar superposición a la izquierda',
+    'Show frame rate': 'Mostrar fotogramas por segundo',
+    'Resume playback when session starts': 'Reanudar reproducción al iniciar sesión',
+    'Always resume playback when displaying the image': 'Reanudar siempre al mostrar la imagen',
+    'Restore audio source when session ends': 'Restaurar fuente de audio al terminar',
+    'Mute audio when announcing navigation': 'Silenciar audio durante avisos de navegación',
+    'Hold BACK button to open CarPlay / Android Auto': 'Mantener BACK abre CarPlay / Android Auto',
+    'Hold steering wheel voice button for Siri / Gemini': 'Botón de voz del volante: Siri / Gemini',
+    'Use controller touchpad in CarPlay / Android Auto': 'Usar panel táctil en CarPlay / Android Auto',
+    'Show directions in cluster / HUD': 'Mostrar indicaciones en cuadro / HUD',
+    'Show speed limit': 'Mostrar límite de velocidad',
+    "Offer CarPlay / Android Auto data from vehicle's GPS": 'Enviar datos del GPS del coche al móvil',
+    'Enable web interface on port 8000': 'Activar interfaz web en puerto 8000',
+    'Enable SSH and SFTP on port 8000': 'Activar SSH y SFTP en puerto 8000',
+    'Hide image': 'Ocultar imagen',
+    'Decode picture in software *': 'Decodificar vídeo por software *',
+    'Limit display rate to 30 FPS *': 'Limitar pantalla a 30 FPS *',
+    'Rounded corners in CarPlay': 'Esquinas redondeadas en CarPlay',
+    'Phone button shows Favourites first': 'Botón teléfono muestra Favoritos primero',
+    'Enable persistent logging *': 'Activar registro persistente *',
+}
+SPANISH_IDS = {k: SPANISH.get(v, v) for k, v in ENGLISH.items()}
 # "Android Auto DPI" (Developer Options, user 2026-12-08): the gauge's text by its value, 100 .. 200 in 10 DPI steps
 # (aa_entry_plugin.cpp kDpi: DPI_FIRST + step)
 DPI_FIRST = 164
-for texts, row in ((ENGLISH, 'Android Auto DPI: %d'), (GERMAN, 'Android Auto DPI: %d')):
+for texts, row in ((ENGLISH, 'Android Auto DPI: %d'), (GERMAN, 'Android Auto DPI: %d'),
+                   (SPANISH_IDS, 'Android Auto DPI: %d')):
     for i in range(11):
         texts[DPI_FIRST + i] = row % (100 + 10 * i)
 # "Audio gain" (Sound, user 2026-12-08): the gauge's text by its value, -24 .. +24 dB in 3 dB steps
 # (aa_entry_plugin.cpp kGain: GAIN_FIRST + step; 175 .. 191, 183 = 0 dB)
 GAIN_FIRST = 175
-for texts, prefix in ((ENGLISH, 'Audio gain'), (GERMAN, 'Lautstaerke')):
+for texts, prefix in ((ENGLISH, 'Audio gain'), (GERMAN, 'Lautstaerke'), (SPANISH_IDS, 'Ganancia de audio')):
     for i in range(17):
         db = -24 + 3 * i
         texts[GAIN_FIRST + i] = '%s: %s dB' % (prefix, '0' if db == 0 else '%+d' % db)
@@ -268,17 +399,52 @@ for texts, prefix in ((ENGLISH, 'Audio gain'), (GERMAN, 'Lautstaerke')):
 HOLD_PAD = 30   # 20 until 2026-12-04 (car: "Device connected" lost its "Devi")
 HOLD_FIRST = 70
 HOLD_STATUS = (2, 3, 4, 5, 6, 7, 8, 9, 46)
-for texts in (GERMAN, ENGLISH):
+for texts in (GERMAN, ENGLISH, SPANISH_IDS):
     for i, base in enumerate(HOLD_STATUS):
         texts[HOLD_FIRST + i] = ' ' * HOLD_PAD + texts[base].strip() if texts[base].strip() else texts[base]
     # the two lines under the status, where the settings are (user 2026-12-04): "Press OPTION for" (67), then
     # "Settings." (79; 68 / 69 kept as aliases); under them what a long BACK does (109 / 110, user 2026-12-06); padded alike
     for i in (67, 68, 69, 79, 109, 110):
         texts[i] = ' ' * HOLD_PAD + texts[i]
-languages = ['de', 'en-UK', 'en-US', 'es-US', 'es-ES', 'fr-FR', 'fr-CA', 'it', 'pt', 'ru']
+# The rows whose text is only in the XML: a checkbox's or a radiobutton's model is its tick (raBoolModel), so iDrive shows
+# the XML's text in every language. Each such text gets a text id (ENGLISH's if it has the text, else a new one from
+# STATIC_FIRST in the XML's order) and its row a textModel: a textIdModel of that id, its model id above the XML's highest
+# (every id there is unique). Rows with a textModel, or whose model is a text id or the plugin's data, stay as they are.
+# The package's XML is the source one with those added; the web page still reads its text=.
+STATIC_FIRST = 1000
+xml = (source / 'NbtAndroidAuto.xml').read_text(encoding='utf-8')
+root = ET.fromstring(xml.encode('utf-8'))
+kinds = {e.get('id'): e.tag for e in root.iter() if e.tag.endswith('Model')}
+ids = {int(e.get('id')) for e in root.iter() if (e.get('id') or '').isdigit()}
+textIds = {v: k for k, v in sorted(ENGLISH.items(), reverse=True)}
+modelOf, models = {}, ''
+for e in root.iter():
+    text = e.get('text')
+    if e.tag not in ('checkbox', 'radiobutton') or not (text or '').strip() or e.get('textModel') or \
+            kinds.get(e.get('model')) != 'raBoolModel':
+        continue
+    if text not in textIds:
+        textIds[text] = STATIC_FIRST + len([k for k in ENGLISH if k >= STATIC_FIRST])
+        ENGLISH[textIds[text]] = text
+        SPANISH_IDS[textIds[text]] = SPANISH.get(text, text)
+    if text not in modelOf:
+        modelOf[text] = max(ids) + 1
+        ids.add(modelOf[text])
+        models += '      <textIdModel id="%d" textId="%d" preinst="false"/>\n' % (modelOf[text], textIds[text])
+    row = '<%s id="%s" ' % (e.tag, e.get('id'))
+    assert xml.count(row) == 1, row
+    at = xml.index(' text="', xml.index(row))
+    xml = xml[:at] + ' textModel="%d"' % modelOf[text] + xml[at:]
+xml = xml.replace('    </models>', models + '    </models>', 1)
+ET.fromstring(xml.encode('utf-8'))
+(output / 'NbtAndroidAuto.xml').write_text(xml, encoding='utf-8')
+# HmiMain3D picks the file by iDrive's language (manifest TextDBFile, the file's first line); an id it lacks is English
+languages = {'de': GERMAN, 'en-UK': {}, 'en-US': {}, 'es-US': SPANISH_IDS, 'es-ES': SPANISH_IDS,
+             'fr-FR': {}, 'fr-CA': {}, 'it': {}, 'pt': {}, 'ru': {}}
 with zipfile.ZipFile(output / 'NbtAndroidAuto_ALL_Texts.zip', 'w', zipfile.ZIP_DEFLATED) as archive:
-    for language in languages:
-        texts = GERMAN if language == 'de' else ENGLISH
+    for language, own in languages.items():
+        texts = dict(ENGLISH)
+        texts.update(own)
         body = '100000=' + language + '\n' + ''.join('%d=%s\n' % (k, v) for k, v in sorted(texts.items()))
         archive.writestr(language + '.txt', body)
 with zipfile.ZipFile(output / 'NbtAndroidAuto_ALL_Images.zip', 'w'):

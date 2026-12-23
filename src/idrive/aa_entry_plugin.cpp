@@ -27,6 +27,7 @@
 #include "pdc_state.hpp"
 #include "call_cover.hpp"
 #include "vehicle_feed.hpp"
+#include "lang_map.hpp"
 #include "dr_page.hpp"
 #include "oe_probe.hpp"
 #include "oe_audio_probe.hpp"
@@ -35,8 +36,10 @@
 #include "../carplay/nbt_keygen.h"
 #include "../wifi/vin7.h"
 #include "settings.hpp"
+#include "es_texts.hpp"
 #include "devices.hpp"
 #include "rules_patch.hpp"
+#include "../android_auto/decoder/nbt_step_i18n.h"
 #include <fcntl.h>
 #include <errno.h>
 #include <unistd.h>
@@ -617,6 +620,33 @@ bool onVin(void*,const bmw::BasicString<unsigned short>& v){
 // the drive mode (Comfort / Sport / Eco Pro): nbt_cluster draws everything again when it changes, as the KOMBI keeps the
 // colour each part had when it was drawn (owner 2026-12-21: orange and white mixed in Sport); not known to come on every NBT
 bool onDriveMode(void*,const bmw::BasicString<unsigned short>& v){cdsLog("driving.mode","/fs/ram3/nbt-aa-drivemode",v);return true;}
+// CDS vehicle.language (id 83, BimmerGestalt IDriveConnectKit): '{"language":<n>}'
+static volatile int g_langSpanish=0;
+static volatile unsigned g_langGen=0;
+static void initLanguageFromRam() {
+    g_langSpanish=nbt_lang_is_spanish()?1:0;
+}
+bool onLanguage(void*,const bmw::BasicString<unsigned short>& v){
+    static int last=-1;
+    char text[160];cdsText(v,text,sizeof(text));
+    double n;
+    const char* p=strstr(text,"\"language\"");
+    if(!p||(p=strchr(p,':'))==0||sscanf(p+1,"%lf",&n)!=1){
+        plog("CDS vehicle.language: no language number in the value (property may be absent on this NBT)",0);
+        return true;
+    }
+    const int value=(int)n;
+    if(value==last)return true;
+    last=value;
+    const char* tag=langmap::tag(value);
+    char line[160];snprintf(line,sizeof(line),"CDS vehicle.language = %d (%s)",value,tag?tag:"unmapped");plog(line,0);
+    if(!tag)return true;
+    const int fd=open("/fs/ram3/nbt-aa-language.new",O_WRONLY|O_CREAT|O_TRUNC,0644);
+    if(fd>=0){char b[32];const int l=snprintf(b,sizeof(b),"%s %d\n",tag,value);write(fd,b,(size_t)l);close(fd);rename("/fs/ram3/nbt-aa-language.new","/fs/ram3/nbt-aa-language");}
+    const int es=langmap::isSpanishTag(tag)?1:0;
+    if(es!=g_langSpanish){g_langSpanish=es;++g_langGen;}
+    return true;
+}
 // Parking assistant over Android Auto (car 2026-11-19, decoder mode):
 // - on: the Checker sometimes saw the hold page still visible under it and took the focus back, so the picture covered
 //   the parking assistant. Now the picture is hidden at once and nothing is held while it is on.
@@ -967,6 +997,8 @@ public:
         bmw::CdsDelegate dv={app,&onVin};
         bmw::BasicString<char> dm("driving.mode");
         bmw::CdsDelegate ddm={app,&onDriveMode};
+        bmw::BasicString<char> lg("vehicle.language");
+        bmw::CdsDelegate dl={app,&onLanguage};
         g_gpsOn=flagSet(kFlagCarGps);   // before the handlers: the first values may come at once
         app->cdsAddPropertyChangedEventHandler(g,0,dg);
         app->cdsAddPropertyChangedEventHandler(p,0,dp);
@@ -976,6 +1008,7 @@ public:
         app->cdsAddPropertyChangedEventHandler(hd,0,dh);
         app->cdsAddPropertyChangedEventHandler(vn,0,dv);
         app->cdsAddPropertyChangedEventHandler(dm,0,ddm);
+        app->cdsAddPropertyChangedEventHandler(lg,0,dl);
         for(int i=0;i<kTrips;++i){
             bmw::BasicString<char> t(kTripNames[i]);
             bmw::CdsDelegate dt={app,kTripFns[i]};
@@ -988,7 +1021,7 @@ public:
         }
         registered=true;
         if(g_gpsOn)app->post(&g_gpsReport,30000);
-        plog("CDS handlers for driving.gear, sensors.PDCStatus, controls.headlights, communication.currentCallInfo, driving.keyPosition, hmi.display, vehicle.VIN and the trip computer registered",0);
+        plog("CDS handlers for driving.gear, sensors.PDCStatus, controls.headlights, communication.currentCallInfo, driving.keyPosition, hmi.display, vehicle.VIN, vehicle.language and the trip computer registered",0);
         if(g_gpsOn)plog("CDS handlers for the car's GPS registered (car-gps-on)",0);
     }
     void unsubscribe() {
@@ -1003,6 +1036,7 @@ public:
         app->cdsRemovePropertyChangedEventHandler(kp);
         app->cdsRemovePropertyChangedEventHandler(hd);
         bmw::BasicString<char> vn("vehicle.VIN");app->cdsRemovePropertyChangedEventHandler(vn);
+        bmw::BasicString<char> lg("vehicle.language");app->cdsRemovePropertyChangedEventHandler(lg);
         for(int i=0;i<kTrips;++i){
             bmw::BasicString<char> t(kTripNames[i]);
             app->cdsRemovePropertyChangedEventHandler(t);
@@ -1058,6 +1092,7 @@ public:
     unsigned focusMask, visibleMask, menuMask;   // menuMask: our menu pages with the focus (2 settings, 4 system, 8 reset, 16 about, 64 logging,
                                                  // 512 dead reckoning, kPageBit << i: kPages[i])
     unsigned shownText, shownListenText, shownTitle; int shownBox[kBoxCount], shownListen, shownListenEnabled;
+    unsigned shownLangGen;
     char shownDr[drpage::kLines][drpage::kWidth]; int shownDrReset;   // page 61's lines as last set (-1: not yet)
     char shownStep[160]; int shownStepping;   // page 13's session stage (showStep): -1 not shown yet
     long window; unsigned holds; long lastSideHold, lastAutoHold; long long lastSideHoldMs, lastHoldMs, lastFocusMs, lastBoxMs;
@@ -1069,7 +1104,7 @@ public:
     KeyWatch keyWatch;
     HoldSlot slots[kHoldCount];
     Entry():app(0),stopping(false),polling(false),running(false),linesOff(false),behindOffMs(0),behindArrival(false),focusMask(0),visibleMask(0),menuMask(0),
-            shownText(0),shownListenText(0),shownTitle(0),shownListen(-1),shownListenEnabled(-1),shownStepping(-1),window(0),holds(0),lastSideHold(0),lastAutoHold(0),lastSideHoldMs(-100000),lastHoldMs(-100000),lastFocusMs(0),lastBoxMs(-100000),
+            shownText(0),shownListenText(0),shownTitle(0),shownListen(-1),shownListenEnabled(-1),shownLangGen(0),shownStepping(-1),window(0),holds(0),lastSideHold(0),lastAutoHold(0),lastSideHoldMs(-100000),lastHoldMs(-100000),lastFocusMs(0),lastBoxMs(-100000),
             backAdvanced(~0u,"back to the page before (BACK), a menu page has the focus"),backAbout(16,"back to the about page (BACK), there"),backDr(512,"back to the dead reckoning page (BACK), there"),showUntilMs(0),showRetryAtMs(0),showAnyway(false) {
         checker.e=this; verifier.e=this; redirectCheck.e=this; target.e=this; keyWatch.e=this; backAdvanced.e=this; backAbout.e=this; backDr.e=this; shownDrReset=-1;
         shownStep[0]=0;
@@ -1118,6 +1153,9 @@ public:
     }
     // the menu pages' models: each only when it changed
     void showModels(bool force) {
+        const unsigned lgen=g_langGen;
+        if(lgen!=shownLangGen){shownLangGen=lgen;force=true;shownDrReset=-1;shownUsb=shownForget=0;}
+        const bool es=g_langSpanish!=0;
         if(force){
             shownListenText=0;shownListen=shownListenEnabled=-1;
             for(int i=0;i<kBoxCount;++i)shownBox[i]=-1;
@@ -1132,13 +1170,13 @@ public:
         for(int c=0;c<kChoiceCount;++c){
             const Choice& ch=kChoices[c];
             const int v=choiceGet(ch);
-            if(v!=shownRow[c]){rowTable(ch.name,ch.shown[v],ch.base+1);shownRow[c]=v;}
+            if(v!=shownRow[c]){rowTable(estexts::choiceName(c,es),estexts::choiceShown(c,v,es),ch.base+1);shownRow[c]=v;}
             if(v==shownChoice[c])continue;
-            choiceTable(ch,v);
+            choiceTable(c,ch,v,es);
             shownChoice[c]=v;
         }
-        overlayRow();
-        forwardRows();
+        overlayRow(es);
+        forwardRows(es);
         {   // "Audio gain": the gauge's value in dB and its text
             const int v=choiceGet(kGain);
             if(v!=shownGain){
@@ -1184,44 +1222,53 @@ public:
     }
     // a row with a value: its list of one row, the name and what is chosen, as two plain columns
     void rowTable(const char* name,const char* value,unsigned model) {
+        char n1[96],v1[96];
+        devices::latin1(name,n1,sizeof(n1));
+        devices::latin1(value,v1,sizeof(v1));
         bmw::Map<unsigned,bmw::Variant>* m=new bmw::Map<unsigned,bmw::Variant>[2];
         const unsigned row=0;
-        m[0][row].obj=textCell(name);
-        m[1][row].obj=textCell(value);
+        m[0][row].obj=textCell(n1);
+        m[1][row].obj=textCell(v1);
         bmw::DataTableBase t(m,2);
         app->updateModel(model,t);
     }
     // page 74's first row, drawn as those
-    void overlayRow() {
+    void overlayRow(bool es) {
         const Choice& ch=kChoices[kOverlayChoice];
         const int v=choiceGet(ch);
         if(v==shownOverlayRow)return;
         shownOverlayRow=v;
-        rowTable(kOverlayRowName,ch.shown[v],kOverlayRow+1);
+        rowTable(estexts::overlayRowName(es),estexts::choiceShown(kOverlayChoice,v,es),kOverlayRow+1);
     }
     // "Forward buttons": per row its tick, its name and what it does
-    void forwardRows() {
+    void forwardRows(bool es) {
         int now=0;
         for(int r=0;r<kForwardCount;++r)if(forwardTicked(r))now|=1<<r;
         if(now==shownForwards)return;
         shownForwards=now;
         bmw::Map<unsigned,bmw::Variant>* m=new bmw::Map<unsigned,bmw::Variant>[3];
         for(unsigned r=0;r<(unsigned)kForwardCount;++r){
+            char t1[96],a1[128];
+            devices::latin1(estexts::forwardTitle((int)r,es),t1,sizeof(t1));
+            devices::latin1(estexts::forwardAbout((int)r,es),a1,sizeof(a1));
             m[0][r].obj=new PictureCell(now>>r&1?g_tickOn:g_tickOff);
-            m[1][r].obj=textCell(kForwards[r].title);
-            m[2][r].obj=textCell(kForwards[r].about);
+            m[1][r].obj=textCell(t1);
+            m[2][r].obj=textCell(a1);
         }
         bmw::DataTableBase t(m,3);
         app->updateModel(kForwardListModel,t);
     }
     // a selection page's list: per option the check mark (at the chosen one), its name and what it does (a row of two
     // lines with our rule "Choice")
-    void choiceTable(const Choice& ch,int v) {
+    void choiceTable(int c,const Choice& ch,int v,bool es) {
         bmw::Map<unsigned,bmw::Variant>* m=new bmw::Map<unsigned,bmw::Variant>[3];
         for(unsigned r=0;r<(unsigned)ch.n;++r){
+            char t1[96],a1[128];
+            devices::latin1(estexts::choiceTitle(c,(int)r,es),t1,sizeof(t1));
+            devices::latin1(estexts::choiceAbout(c,(int)r,es),a1,sizeof(a1));
             m[0][r].obj=new PictureCell((int)r==v?g_markOn:g_markOff);
-            m[1][r].obj=textCell(ch.titles[r]);
-            m[2][r].obj=textCell(ch.about[r]);
+            m[1][r].obj=textCell(t1);
+            m[2][r].obj=textCell(a1);
         }
         bmw::DataTableBase t(m,3);
         app->updateModel(choiceListModel(ch),t);
@@ -1256,7 +1303,9 @@ public:
         const int n=devices::usbList(u,devices::kMaxUsb);
         unsigned h=2166136261u+(unsigned)n;
         for(int i=0;i<n;++i){
-            devices::usbLabel(u[i],text[i],sizeof(text[i]));
+            char label[160];
+            devices::usbLabel(u[i],label,sizeof(label),g_langSpanish!=0);
+            devices::latin1(label,text[i],sizeof(text[i]));
             on[i]=forget?u[i].forget:u[i].on;
             h=rowSum(h,text[i],on[i]);
         }
@@ -1301,13 +1350,15 @@ public:
         pkgPath(kDrKept,path,sizeof(path));
         smallText(path,kept,sizeof(kept));
         const double keptAt=stat(path,&st)==0?(double)st.st_mtime:0;
-        const int reset=drpage::lines(ram,kept,keptAt,live,line)?1:0;
+        const int reset=drpage::lines(ram,kept,keptAt,live,line,g_langSpanish!=0)?1:0;
         static bmw::Parcel* yes=new bmw::Parcel(true);
         static bmw::Parcel* no=new bmw::Parcel(false);
         force=force||shownDrReset<0;
         for(int i=0;i<drpage::kLines;++i){
             if(!force&&!strcmp(line[i],shownDr[i]))continue;
-            app->updateModel(kDrModel+i,line[i]);
+            char l1[drpage::kWidth];
+            devices::latin1(line[i],l1,sizeof(l1));
+            app->updateModel(kDrModel+i,l1);
             if(force||!line[i][0]!=!shownDr[i][0])app->setProperty(kDrLine+i,kPropVisible,line[i][0]?*yes:*no);
             strcpy(shownDr[i],line[i]);
             if(line[i][0])plog(line[i],live?1:0);
@@ -1375,7 +1426,7 @@ public:
     void startPolling(unsigned delay) { if(!polling&&!stopping){polling=true;app->post(this,delay);} }
     // page 13's session stage (kStepFile) on two lines in place of the status line, or the status line and an empty one
     void showStep(unsigned text) {
-        char step[160],line1[96],line2[96];
+        char step[160],shownKey[180],tstep[192],lstep[192],line1[128],line2[128];
         step[0]=0;
         if(text==kTxtRunning||text==kTxtStarting){
             int fd=open(kStepFile,O_RDONLY);
@@ -1386,8 +1437,10 @@ public:
                 if(!strcmp(step,"ready"))step[0]=0;
             }
         }
-        if(!strcmp(step,shownStep)&&shownStepping==(step[0]!=0))return;
-        snprintf(shownStep,sizeof(shownStep),"%s",step);
+        const int es=g_langSpanish?1:0;
+        snprintf(shownKey,sizeof(shownKey),"%d:%s",es,step);
+        if(!strcmp(shownKey,shownStep)&&shownStepping==(step[0]!=0))return;
+        snprintf(shownStep,sizeof(shownStep),"%s",shownKey);
         static bmw::Parcel* yes=new bmw::Parcel(true);
         static bmw::Parcel* no=new bmw::Parcel(false);
         if(!step[0]){
@@ -1396,15 +1449,17 @@ public:
             shownStepping=0;
             return;
         }
+        nbt_step_translate(step,es,tstep,sizeof(tstep));
+        devices::latin1(tstep,lstep,sizeof(lstep));
         // the words up to kStepWidth characters on the first line, the rest (cut at kStepWidth) on the second
-        size_t len=strlen(step),cut=len;
+        size_t len=strlen(lstep),cut=len;
         if(len>kStepWidth){
             cut=kStepWidth;
-            while(cut>0&&step[cut]!=' ')--cut;
+            while(cut>0&&lstep[cut]!=' ')--cut;
             if(cut==0)cut=kStepWidth;
         }
-        snprintf(line1,sizeof(line1),"%*s%.*s",(int)kHoldPad,"",(int)cut,step);
-        const char* rest=step+cut;
+        snprintf(line1,sizeof(line1),"%*s%.*s",(int)kHoldPad,"",(int)cut,lstep);
+        const char* rest=lstep+cut;
         while(*rest==' ')++rest;
         snprintf(line2,sizeof(line2),"%*s%.*s",*rest?(int)kHoldPad:0,"",(int)kStepWidth,rest);
         app->updateModel(kStepModel1,line1);
@@ -1447,10 +1502,11 @@ public:
     // end); English only (free text, not from the text database).
     // The button and page 53's question for the slot not in use (the selected one when not loaded from a slot).
     void aboutModels() {
-        char line[96];
+        char line[96],l1[96];
         for(int i=0;i<2;++i){
-            slotLine((char)('a'+i),g_slot,line,sizeof(line));
-            app->updateModel(kAboutSlotModel[i],line);
+            slotLine((char)('a'+i),g_slot,line,sizeof(line),g_langSpanish!=0);
+            devices::latin1(line,l1,sizeof(l1));
+            app->updateModel(kAboutSlotModel[i],l1);
         }
         g_aboutSlot=slotOther(g_slot);
         bmw::TextID tb(g_aboutSlot=='a'?kTxtUseSlotA:kTxtUseSlotB);app->updateModel(kAboutButtonModel,tb);
@@ -1468,12 +1524,13 @@ public:
         return true;
     }
     void loggingModels() {
-        char line[4][96];
-        const bool shown=loggingLines(line);
+        char line[4][96],l1[96];
+        const bool shown=loggingLines(line,g_langSpanish!=0);
         static bmw::Parcel* yes=new bmw::Parcel(true);
         static bmw::Parcel* no=new bmw::Parcel(false);
         for(int i=0;i<4;++i){
-            app->updateModel(kLogModel[i],line[i]);
+            devices::latin1(line[i],l1,sizeof(l1));
+            app->updateModel(kLogModel[i],l1);
             app->setProperty(kLogLine[i],kPropVisible,shown?*yes:*no);
         }
         plog(line[0],shown?1:0);
@@ -4417,6 +4474,7 @@ static bmw::IPluginApp* createImpl(bmw::IDispatcher& d,const char* name,const bm
     unlink(kKeysHeld);
     plog("app start at create",app->start()?1:0);
     g_lastScreenClear.app=app;
+    initLanguageFromRam();
     if(access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/lum-home",F_OK)==0){   // iDrive stored home at switch-off (lumHookSave)
         unlink("/var/opt/hmi/data/rw/NbtAndroidAutoRT/lum-home");
         unlink(kLastOnAa);

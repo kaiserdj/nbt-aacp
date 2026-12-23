@@ -303,6 +303,8 @@ use port `8000`, user `admin` and password `admin` in the installer (not tried i
 | [docs/DECODER.md](docs/DECODER.md) | Picture, settings files, hardware decoding, trip computer box |
 | [docs/FORK-CHANGES.md](docs/FORK-CHANGES.md) | Controller, steering wheel, audio sources, microphone, iDrive page |
 | [docs/ANDROID-AUTO.md](docs/ANDROID-AUTO.md) | Development log of the Android Auto USB and TLS bring-up |
+| [docs/LOCALIZATION.md](docs/LOCALIZATION.md) | Automatic language detection (`vehicle.language`), Spanish translation (`es-ES` / `es-US`), and dynamic overlays |
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each release |
 
 </details>
 
