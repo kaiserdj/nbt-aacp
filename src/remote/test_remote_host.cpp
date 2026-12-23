@@ -896,13 +896,20 @@ static void testUpdate() {
 }
 static void testConf() {
     conf::Conf c;
-    check("defaults", c.port == 8000 && c.user == "admin" && c.password == "admin" && c.fps == 1 && !c.fast && c.language == "en-US");
+    check("defaults", c.port == 8000 && c.user == "admin" && c.password == "admin" && c.fps == 1 && !c.fast && c.language == "auto");
     check("a file", conf::parse("# x\r\nport = 90\r\npassword=a=b #1\nfps=2.5\n\nbind=127.0.0.1", &c).empty() && c.port == 90 && c.password == "a=b #1" && c.fps == 2.5 && c.bind == "127.0.0.1");
     check("port 80808", conf::parse("\nport=80808", &c) == "line 2: port: 1 to 65535");
     check("others", !conf::parse("x=1", &c).empty() && !conf::parse("port", &c).empty() && !conf::parse("language=../x", &c).empty() && !conf::parse("user=a:b", &c).empty() &&
           !conf::parse("fps=nan", &c).empty() && !conf::parse("bind=1.2.3", &c).empty() && !conf::parse("fps=9\nmax_fps=2", &c).empty());
     check("one changed", conf::change("# c\nport=1\n password = x\nfps=1\n", "password", "new") == "# c\nport=1\npassword=new\nfps=1\n");
     check("one added", conf::change("port=1", "language", "ro-RO") == "port=1\nlanguage=ro-RO\n");
+    std::vector<string> have;
+    have.push_back("ro-RO"); have.push_back("es-ES"); have.push_back("en-US");
+    check("language: the one set", conf::language("ro-RO", "es-ES 4\n", have) == "ro-RO");
+    check("language: iDrive's", conf::language("auto", "es-ES 4\n", have) == "es-ES" && conf::language("auto", "ro-RO 22", have) == "ro-RO");
+    check("language: the same one", conf::language("auto", "es-MX 16\n", have) == "es-ES");
+    check("language: else English", conf::language("auto", "de-DE 1\n", have) == "en-US" && conf::language("auto", "", have) == "en-US" &&
+          conf::language("auto", " \n", have) == "en-US" && conf::language("auto", "es-ES 4", std::vector<string>()) == "en-US");
 }
 int main(int argc, char** argv) {
     testWeb(); testController(); testShots(); testFrames(); testFast(argc > 2 ? argv[1] : 0, argc > 2 ? argv[2] : 0); testGrab(); testGpu(argc > 3 ? argv[3] : 0); testPipeline(); testFolder(); testVolume(); testMenu(); testUpdate(); testConf();
