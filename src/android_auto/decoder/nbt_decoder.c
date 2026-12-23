@@ -86,6 +86,7 @@
 #include "nbt_boot_picture.h"
 #include "nbt_utf8_es.h"
 #include "nbt_step_i18n.h"
+#include "nbt_splash.h"
 #include "nbt_picture_stale.h"
 #include "nbt_screen_nav.h"
 #include "nbt_sn_readback.h"
@@ -258,13 +259,16 @@ static pthread_t g_notice_thread;
  * so from then on, and with a proven version always, every notice check in the decoder is this one flag */
 static volatile int g_notice_started;
 static int g_notice_ran;       /* the notice thread was started: car_close joins it */
+static volatile int g_splash_started;
+static int g_splash_ran;       /* the splash thread was started: car_close joins it */
+static int g_splash_enabled;   /* enabled unless decoder.nosplash, --bench, or non-1280x480 */
 /* a new version was being checked as this program started (run(), before car_open): the only thing of the notice
  * looked at otherwise, so a proven version runs none of it, not even the window library lookups */
 static int g_notice_check;
-/* 1: locked (the notice thread runs); give it to ui_unlock */
+/* 1: locked (the notice or splash thread runs); give it to ui_unlock */
 static int ui_lock(void)
 {
-    if (!g_notice_started)
+    if (!g_notice_started && !g_splash_started)
         return 0;
     pthread_mutex_lock(&g_ui);
     return 1;
@@ -414,10 +418,10 @@ static int car_open(void)
         g_car.place = (wal_place_fn)dlsym(wal, "_ZN3wal15WalHmiInterface24setWindowPositionAndSizeEmmmmm");
         g_car.order = (wal_order_fn)dlsym(wal, "_ZN3wal15WalHmiInterface9setZOrderEPKNS0_12OrderTypeDefEm");
         g_car.visible = (wal_visible_fn)dlsym(wal, "_ZN3wal15WalHmiInterface10setVisibleEmb");
-        if (g_notice_check) {
+        if (g_notice_check || g_splash_enabled) {
             g_car.viewport = (wal_viewport_fn)dlsym(wal, "_ZN3wal15WalHmiInterface11setViewportEmmmmm");
             g_car.unview = (wal_unview_fn)dlsym(wal, "_ZN3wal15WalHmiInterface13resetViewportEm");
-            if (!g_car.viewport || !g_car.unview) {
+            if (g_notice_check && (!g_car.viewport || !g_car.unview)) {
                 g_car.viewport = 0;
                 say("window: no setViewport / resetViewport in libwal_nvidia.so: the notice only over the phone's "
                     "picture");
@@ -437,6 +441,7 @@ static int car_open(void)
 
 static void panel_open(void);
 static void panel_reset_for_reconfigure(void);
+static void splash_reset_for_reconfigure(void);
 static void sub_mixer(int w, int h, int buf_w, int out_h);
 static void vol_base(int muted, int type);
 static void display_pause(void);
@@ -566,16 +571,22 @@ static void car_release(int streamed)
 static volatile int g_sub_live, g_sub_failed;
 
 static pthread_t g_display;
+static pthread_t g_splash_thread;
 static int g_display_started;
 static void sn_hw_drain(void);
 static int sn_readback_active(void);
 static void sn_rb_trigger_fallback(const char* why);
 
-/* before the program ends: the notice and display threads stopped, the window hidden, the stream closed */
+/* before the program ends: the notice, splash and display threads stopped, the window hidden, the stream closed */
 static void car_close(void)
 {
     g_quit = 1;
     const int notice = g_notice_ran;
+    const int splash = g_splash_ran;
+    if (splash) {
+        pthread_join(g_splash_thread, 0);
+        g_splash_started = g_splash_ran = 0;
+    }
     if (notice) {   /* it looks at g_quit at least every 250 ms */
         pthread_join(g_notice_thread, 0);
         g_notice_started = g_notice_ran = 0;
@@ -1279,6 +1290,7 @@ static struct {
     int vol_in;   /* the volume popup is in the frame */
     int fps_in;   /* the frame rate overlay is in the frame */
     int notice_in;/* the stability notice is in the frame */
+    int splash_in;/* the OEM connecting splash screen owns the frame */
     int live;     /* the frame is in the mixer (uploaded, not aborted) */
     int upload;   /* the frame changed */
 } g_sub;
@@ -1482,6 +1494,7 @@ static void panel_geometry(void)
 
 static void panel_reset_for_reconfigure(void)
 {
+    splash_reset_for_reconfigure();
     if (g_sub.live) {
         const int nvl = nv_lock();
         const int r = ((nv_sub_abort_fn)nv_method(g_car.nv, NV_SUB_ABORT))(g_car.nv, g_car.stream);
@@ -1614,7 +1627,7 @@ static void sub_commit(void)
     if (!g_sub.upload)
         return;
     g_sub.upload = 0;
-    if (!g_sub.box_in && !g_sub.vol_in && !g_sub.fps_in && !g_sub.notice_in) {
+    if (!g_sub.box_in && !g_sub.vol_in && !g_sub.fps_in && !g_sub.notice_in && !g_sub.splash_in) {
         if (g_sub.live) {
             g_sub.live = g_sub_live = 0;
             const int nvl = nv_lock();
@@ -3290,7 +3303,7 @@ static void settings_poll(long long now)
  * vol_policy. One upload for both. */
 static void panel_policy(void)
 {
-    if (!g_panel.ok)
+    if (!g_panel.ok || g_sub.splash_in)
         return;
     if (g_sub_failed) {   /* the picture first: nothing more in it for the rest of this program */
         say("panel: VideoRenderFrame failed with the subpicture in the picture, box, volume and notice off");
@@ -3361,13 +3374,224 @@ static void panel_policy(void)
  * ending it (15 s past the end of the check) is not shown. */
 enum { NOTICE_REPEAT_MS = 33 };   /* 30 a second: at 250 ms iDrive drew over the box (user 2026-12-11) */
 static int g_notice_window;   /* the display thread presents for the box alone; under g_box.lock */
+static int g_splash_window;   /* the display thread presents for the connecting splash screen; under g_box.lock */
 static int g_notice_kick;     /* the box changed: present now; under g_box.lock */
 static int g_boot_prime;      /* frames left to prime the KD stream before WAL touches window 1024; under g_box.lock */
 static int g_boot_priming;    /* priming already requested for this stream */
 static volatile int g_stream_primed;   /* WalServer has received at least one frame and created the type=2 window */
 static long long g_notice_refresh_at;   /* next WAL place/viewport/order/visible refresh while alone over iDrive */
 
+/* ---- OEM connecting splash screen state (nbt_splash.h) ---- */
+static struct {
+    int on;
+    int theme, platform, spanish, drive_mode;
+    char override_hex[24];
+    char step[160];
+    int progress, phase;
+    long long refresh_at;
+    long long anim_at;
+} g_splash = {0, -1, -1, -1, -999, "", "", 0, 0, 0, 0};
+
 static int camera_coming(long long now);
+static int debug_interaction(long long now);
+
+static void splash_window(int on, int kick)
+{
+    pthread_mutex_lock(&g_box.lock);
+    g_splash_window = on;
+    if (kick)
+        g_notice_kick = 1;
+    pthread_cond_signal(&g_box.posted);
+    pthread_mutex_unlock(&g_box.lock);
+}
+
+static void splash_reset_for_reconfigure(void)
+{
+    splash_window(0, 0);
+    g_sub.splash_in = 0;
+    g_splash.on = 0;
+    g_splash.theme = -1;
+    g_splash.refresh_at = 0;
+}
+
+static void splash_palette_apply(int theme, int platform, int drive_mode, const char* override_hex)
+{
+    unsigned char rgb[16][3];
+    uint8_t palette[48];
+    splash_build_rgb(theme, platform, drive_mode, override_hex, rgb);
+    sub_ycrcb(0, 0, 0, palette);
+    for (int k = 1; k < 16; ++k)
+        sub_ycrcb(rgb[k][2], rgb[k][1], rgb[k][0], palette + 3 * k);   /* swap R/B for NVVA */
+    const int nvl = nv_lock();
+    ((nv_sub_palette_fn)nv_method(g_car.nv, NV_SUB_PALETTE))(g_car.nv, g_car.stream, palette);
+    nv_unlock(nvl);
+}
+
+static void splash_out(int to_phone)
+{
+    if (!g_splash.on && !g_sub.splash_in)
+        return;
+    splash_window(0, 0);
+    if (g_sub.splash_in) {
+        memset(g_sub.frame, 0, (size_t)g_sub.fw * g_sub.fh);
+        g_sub.splash_in = 0;
+        g_sub.upload = 1;
+        /* Restore standard subpicture palette (trip box, volume popup, notice) */
+        if (g_car.ready && g_panel.ok) {
+            uint8_t palette[48];
+            sub_palette_make(palette);
+            const int nvl = nv_lock();
+            ((nv_sub_palette_fn)nv_method(g_car.nv, NV_SUB_PALETTE))(g_car.nv, g_car.stream, palette);
+            nv_unlock(nvl);
+        }
+        sub_commit();
+    }
+    if (g_splash.on) {
+        g_splash.on = 0;
+        g_splash.refresh_at = 0;
+        if (!to_phone && !g_notice.on && g_car.ready && g_car.wal && g_car.visible)
+            g_car.visible(g_car.wal, g_car.window, 0);
+        say("splash: hidden%s", to_phone ? " (phone picture ready)" : "");
+    }
+    g_splash.theme = -1;
+}
+
+static int session_connecting_now(long long now)
+{
+    static long long read_at;
+    static int active;
+    if (now >= read_at) {
+        read_at = now + 200;
+        char st[256];
+        struct stat sb;
+        if (stat(STATE_FILE, &sb) != 0 || time(0) - sb.st_mtime > 8)
+            active = 0;
+        else if (splash_read_small(STATE_FILE, st, sizeof(st)))
+            active = (strstr(st, "state=connecting") != 0 || strstr(st, "state=starting_decoder") != 0 ||
+                      strstr(st, "state=running") != 0);
+        else
+            active = 0;
+    }
+    return active;
+}
+
+static void splash_apply(long long now)
+{
+    if (!g_splash_enabled || !g_car.ready || !g_panel.ok || !g_sub.frame)
+        return;
+    const int phone = g_win.last_picture != 0;
+    const int page = access(HIDDEN_FILE, F_OK) != 0;
+    const int camera = camera_coming(now) || g_bmw_video;
+    const int want = !phone && page && !camera && !debug_interaction(now) &&
+                     session_connecting_now(now) && g_notice.state == NOTICE_NONE && !g_notice.on && g_box.have &&
+                     g_car.wal && g_car.place && g_car.order && g_car.visible;
+    if (!want) {
+        if (g_splash.on || g_sub.splash_in)
+            splash_out(phone);
+        return;
+    }
+    if (!g_stream_primed) {
+        if (!g_boot_priming) {
+            g_boot_priming = 1;
+            pthread_mutex_lock(&g_box.lock);
+            g_boot_prime = BUFFERS;
+            pthread_cond_signal(&g_box.posted);
+            pthread_mutex_unlock(&g_box.lock);
+        }
+        return;
+    }
+
+    char state_txt[256], step_txt[160], dm_txt[64], hex_txt[24], es_step[192];
+    splash_read_small(SPLASH_STATE_FILE, state_txt, sizeof(state_txt));
+    splash_read_small(SPLASH_STEP_FILE, step_txt, sizeof(step_txt));
+    for (char* c = step_txt; *c; ++c)
+        if (*c == '\n' || *c == '\r') { *c = 0; break; }
+    if (strcmp(step_txt, "ready") == 0)
+        step_txt[0] = 0;
+    splash_read_small(SPLASH_DRIVEMODE_FILE, dm_txt, sizeof(dm_txt));
+    splash_read_small(RT_DIR "/decoder.splashcolor", hex_txt, sizeof(hex_txt));
+    for (char* c = hex_txt; *c; ++c)
+        if (*c == '\n' || *c == '\r') { *c = 0; break; }
+
+    const int theme = splash_detect_theme(RT_DIR);
+    const int platform = splash_detect_platform(state_txt, step_txt);
+    const int spanish = nbt_lang_is_spanish();
+    const int drive_mode = splash_parse_drivemode(dm_txt);
+    const int progress = nbt_step_progress(step_txt);
+
+    const int retheme = (!g_sub.splash_in || theme != g_splash.theme || platform != g_splash.platform ||
+                         spanish != g_splash.spanish || drive_mode != g_splash.drive_mode ||
+                         strcmp(hex_txt, g_splash.override_hex) != 0);
+    const int restep = (retheme || strcmp(step_txt, g_splash.step) != 0);
+    const int reanim = (retheme || now >= g_splash.anim_at);
+
+    if (!retheme && !restep && !reanim && now < g_splash.refresh_at)
+        return;
+
+    if (retheme) {
+        splash_palette_apply(theme, platform, drive_mode, hex_txt);
+        g_splash.theme = theme;
+        g_splash.platform = platform;
+        g_splash.spanish = spanish;
+        g_splash.drive_mode = drive_mode;
+        snprintf(g_splash.override_hex, sizeof(g_splash.override_hex), "%s", hex_txt);
+        snprintf(g_splash.step, sizeof(g_splash.step), "%s", step_txt);
+        g_splash.progress = progress;
+        nbt_step_translate(step_txt, spanish, es_step, sizeof(es_step));
+        splash_draw_full(g_sub.frame, g_sub.fw, g_sub.fh, theme, platform, spanish, es_step, progress, g_splash.phase);
+        g_sub.splash_in = 1;
+        g_sub.upload = 1;
+        g_splash.anim_at = now + 66;
+        sub_commit();
+    } else if (restep || reanim) {
+        if (restep) {
+            snprintf(g_splash.step, sizeof(g_splash.step), "%s", step_txt);
+            g_splash.progress = progress;
+            nbt_step_translate(step_txt, spanish, es_step, sizeof(es_step));
+            splash_draw_status(g_sub.frame, g_sub.fw, g_sub.fh, es_step);
+        }
+        if (reanim) {
+            g_splash.phase = (g_splash.phase + 1) % 10000;
+            splash_draw_bar(g_sub.frame, g_sub.fw, g_sub.fh, progress, g_splash.phase);
+            g_splash.anim_at = now + 66;
+        }
+        g_sub.upload = 1;
+        sub_commit();
+    }
+
+    if (!g_splash.on || now >= g_splash.refresh_at) {
+        const struct { uint32_t id; uint16_t z, pad; } order = {(uint32_t)g_car.window, 64, 0};
+        if (!g_splash.on)
+            splash_window(1, 1);
+        g_car.place(g_car.wal, g_car.window, 0, 0, (unsigned long)g_opt.width, (unsigned long)g_opt.height);
+        if (g_car.unview)
+            g_car.unview(g_car.wal, g_car.window);
+        g_car.order(g_car.wal, &order, 1);
+        g_car.visible(g_car.wal, g_car.window, 1);
+        if (!g_splash.on)
+            say("splash: shown (%s, %s, mode=%d, %s)",
+                theme == SPLASH_MINI ? "MINI" : theme == SPLASH_BMWI ? "BMWi" : theme == SPLASH_RR ? "RR" : "BMW",
+                platform == SPLASH_CARPLAY ? "CarPlay" : platform == SPLASH_ANDROID ? "Android Auto" : "generic",
+                drive_mode, spanish ? "es" : "en");
+        g_splash.on = 1;
+        g_splash.refresh_at = now + 1500;
+    } else if (retheme || restep || reanim) {
+        splash_window(1, 1);
+    }
+}
+
+static void* splash_thread(void* arg)
+{
+    (void)arg;
+    while (!g_quit) {
+        pthread_mutex_lock(&g_ui);
+        splash_apply(now_ms());
+        const int busy = g_splash.on;
+        pthread_mutex_unlock(&g_ui);
+        usleep(busy ? 66000 : 250000);
+    }
+    return 0;
+}
 
 /* the display thread: presenting for the box alone or not, and a present now */
 static void notice_window(int on, int kick)
@@ -3453,6 +3677,8 @@ static void notice_out(int phone)
 static void notice_apply(long long now)
 {
     notice_read(now);
+    if (g_notice.state != NOTICE_NONE && (g_splash.on || g_sub.splash_in))
+        splash_out(0);
     const int phone = g_win.shown == 1;
     /* iDrive's camera display stays seconds longer than the parking assistant's "on": its stream counts too */
     const int camera = g_notice.state != NOTICE_NONE && !phone ? camera_coming(now) || g_bmw_video : 0;
@@ -3640,7 +3866,7 @@ static void* display_thread(void* arg)
             }
             if (g_box.clear_have) {
                 have = 0;
-                if (g_notice_started)
+                if (g_notice_started || g_splash_started)
                     g_box.have = 0;
                 g_box.clear_have = 0;
             }
@@ -3658,11 +3884,15 @@ static void* display_thread(void* arg)
                 repeat = 1;
                 break;
             }
-            if (!have || (phone ? g_opt.repeat_ms <= 0 : !g_notice_started || !g_notice_window)) {
+            if (g_splash_started && have && !phone && g_boot_prime > 0) {
+                repeat = 1;
+                break;
+            }
+            if (!have || (phone ? g_opt.repeat_ms <= 0 : (!g_notice_started || !g_notice_window) && (!g_splash_started || !g_splash_window))) {
                 pthread_cond_wait(&g_box.posted, &g_box.lock);
                 continue;
             }
-            if (!phone && g_notice_kick) {   /* the notice changed: present now */
+            if (!phone && g_notice_kick) {   /* the notice or splash changed: present now */
                 repeat = 1;
                 break;
             }
@@ -3687,16 +3917,16 @@ static void* display_thread(void* arg)
             g_box.showing = take;
             g_box.fresh = 0;
             have = 1;
-            if (g_notice_started)
+            if (g_notice_started || g_splash_started)
                 g_box.have = 1;
             if (g_win.shown != 1)
                 ++g_stat.hidden;
         }
-        /* the stability notice only (g_notice_started): a present now, presents for it alone, priming its stream */
+        /* the stability notice / connecting splash only: a present now, presents for it alone, priming its stream */
         int kick = 0, notice = 0, prime = 0;
-        if (g_notice_started) {
+        if (g_notice_started || g_splash_started) {
             kick = g_notice_kick;
-            notice = g_notice_window;
+            notice = g_notice_window || g_splash_window;
             prime = g_win.shown != 1 ? (g_boot_prime > 0 ? g_boot_prime-- : 0) : (g_boot_prime = 0, 0);
             g_notice_kick = 0;
         }
@@ -3704,9 +3934,9 @@ static void* display_thread(void* arg)
         pthread_mutex_unlock(&g_box.lock);
         if (g_win.shown == 1) {
             car_present(&g_box.pic[show], repeat);
-            if (g_notice_started)
+            if (g_notice_started || g_splash_started)
                 g_stream_primed = 1;
-        } else if (!g_notice_started) {
+        } else if (!g_notice_started && !g_splash_started) {
             /* a picture while the window is hidden: nothing to present (without the notice, as always) */
         } else if (prime > 0 && have) {
             car_present(&g_box.pic[show], 1);
@@ -3931,9 +4161,12 @@ static void window_policy_locked(void)
     if (show != g_win.shown || g_win.behind != was_behind)
         say("window: %s%s", !show ? "hidden" : g_win.behind ? "behind iDrive's" : "shown",
             show || !camera ? "" : camera == 2 ? " at once (reverse)" : " at once (parking assistant)");
-    if (!g_notice_started)
-        window_set(show);
-    else {
+    if (show && g_sub.splash_in)
+        splash_out(1);
+    if (!g_notice_started) {
+        if (show || !g_splash.on)
+            window_set(show);
+    } else {
         if (show && g_notice.on) {   /* the notice's window out first: its viewport reset before the whole window */
             g_win.shown = 1;
             notice_apply(now);
@@ -3941,7 +4174,7 @@ static void window_policy_locked(void)
             g_win.shown = 0;
             notice_apply(now);
         }
-        if (show || !g_notice.on)   /* hidden: not while the window shows the notice alone (it hides itself) */
+        if (show || (!g_notice.on && !g_splash.on))   /* hidden: not while the window shows the notice or splash alone */
             window_set(show);
     }
     g_win.shown = show;
@@ -4533,7 +4766,7 @@ static int read_session(int fd)
  * existed in this boot yet (decoder.streamed). From the NBT project's main-menu badge (2026-12-07). */
 static void boot_picture(void)
 {
-    if (access(NOTICE_FILE, F_OK) != 0)
+    if (access(NOTICE_FILE, F_OK) != 0 && !g_splash_enabled)
         return;
     if (g_opt.width != 1280 || g_opt.height != 480) {
         say("boot picture: none (window %dx%d, the notice needs the whole 1280x480)", g_opt.width, g_opt.height);
@@ -4591,6 +4824,8 @@ static int run(void)
         if (notice_font_load(font) != 0)
             g_notice_check = 0;
     }
+    g_splash_enabled = !g_opt.bench && g_opt.width == 1280 && g_opt.height == 480 &&
+                       access(RT_DIR "/decoder.nosplash", F_OK) != 0;
     if (!g_opt.bench && car_open() != 0)
         return 2;
     if (!g_opt.bench)
@@ -4600,8 +4835,15 @@ static int run(void)
             g_notice_started = g_notice_ran = 1;
         else
             say("notice: thread did not start, no stability notice");
-        boot_picture();
     }
+    if (g_splash_enabled) {
+        if (pthread_create(&g_splash_thread, 0, splash_thread, 0) == 0)
+            g_splash_started = g_splash_ran = 1;
+        else
+            say("splash: thread did not start, no connecting splash");
+    }
+    if (g_notice_check || g_splash_enabled)
+        boot_picture();
 
     for (;;) {
         if (g_opt.ready) {
