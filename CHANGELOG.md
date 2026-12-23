@@ -6,6 +6,9 @@ Settings > About shows it for each slot.
 
 ## Unreleased (fork valinet/nbt-android-auto)
 
+- The base instrument cluster (KOMBI low, no 6WA/6WB; e.g. an F30 316d with NBT): the steering wheel's lists (track,
+  phone list, call screens, overlay menu) show their focused row as the cluster's one line in place of "Not
+  available". nbt_knob finds the cluster type by itself at start (docs/CLUSTER-LISTS.md, "Base cluster").
 - Developer Options > "Enable SSH and SFTP on port 8000": SSH, `scp` and SFTP on the web interface's port, with its
   user and password, as root. `nbt_remote` tells an SSH client from a browser by the connection's first bytes and gives
   it to Dropbear 2026.95, started for that connection alone; files go through OpenSSH 10.6p2's `sftp-server`. Both are
