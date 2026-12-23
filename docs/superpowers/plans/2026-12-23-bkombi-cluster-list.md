@@ -30,7 +30,7 @@
 - **A list with no rows, focus 0, or focus past the end:** this must never index out of range. Empty rows send the clear line. Focus 0 shows row 1, and a focus past the end shows the last row. Pinned by the `listLine` tests (Task 1).
 - **A title over 30 characters, with accents or emoji:** cut at 30, accents kept, emoji dropped as in CA lists. Pinned by the `line` tests (Task 1).
 - **The MOST link drops and comes back (a ring restart):** the detection runs again and the mode resets to CA until it decides. Done in `kl::step` (Task 2); a review item, with no host test.
-- **A route table with no room (16 max, 13 used today):** `addRoute` fails. Log `[Knob] no room for the cluster detection route` and stay on CA lists. Done in Task 2.
+- **A route table with no room (16 max; with every option on, this route is the 16th, final review 2026-12-23):** `addRoute` fails. Log `[Knob] no room for the cluster detection route` and stay on CA lists. Done in Task 2.
 
 ---
 
