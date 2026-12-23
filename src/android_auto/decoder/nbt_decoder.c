@@ -84,6 +84,8 @@
 #include "nbt_hwdec.h"
 #include "nbt_panel_font.h"
 #include "nbt_boot_picture.h"
+#include "nbt_utf8_es.h"
+#include "nbt_step_i18n.h"
 #include "nbt_picture_stale.h"
 #include "nbt_screen_nav.h"
 #include "nbt_sn_readback.h"
@@ -795,8 +797,19 @@ static int panel_glyph(unsigned char c)
 static int panel_width(const char* t)
 {
     int w = 0;
-    for (; *t; ++t)
-        w += panel_glyphs[panel_glyph((unsigned char)*t)].advance;
+    while (t && *t) {
+        const unsigned char b = (unsigned char)*t;
+        if (b >= 1 && b <= 12) {
+            w += panel_glyphs[95 + b].advance;
+            ++t;
+            continue;
+        }
+        const unsigned cp = nbt_utf8_next(&t);
+        int diac = NBT_DIAC_NONE;
+        const int base = nbt_es_decompose(cp, &diac);
+        const int g = (diac == NBT_DIAC_BULLET) ? ('o' - 32) : panel_glyph((unsigned char)base);
+        w += panel_glyphs[g].advance;
+    }
     return w;
 }
 
@@ -804,10 +817,43 @@ static int panel_width(const char* t)
 static void panel_text_at(const char* t, int x, int top, int align)
 {
     x -= align == 1 ? panel_width(t) / 2 : align == 2 ? panel_width(t) : 0;
-    for (; *t; ++t) {
-        const int g = panel_glyph((unsigned char)*t);
+    while (t && *t) {
+        const unsigned char b = (unsigned char)*t;
+        int diac = NBT_DIAC_NONE;
+        int g;
+        int base = 0;
+        if (b >= 1 && b <= 12) {
+            g = 95 + b;
+            ++t;
+        } else {
+            const unsigned cp = nbt_utf8_next(&t);
+            base = nbt_es_decompose(cp, &diac);
+            g = (diac == NBT_DIAC_BULLET) ? ('o' - 32) : panel_glyph((unsigned char)base);
+        }
         const unsigned char* bits = panel_bits + panel_glyphs[g].offset;
         const int gw = panel_glyphs[g].width, gx = x + panel_glyphs[g].left;
+        if (diac == NBT_DIAC_BULLET) {
+            uint8_t tmp[32 * 40];
+            if (panel_glyphs[g].advance < 32 && PANEL_FONT_HEIGHT < 40) {
+                memset(tmp, 0, sizeof(tmp));
+                nbt_es_stamp_bullet(tmp, panel_glyphs[g].advance, PANEL_FONT_HEIGHT, 0, 0, panel_glyphs[g].advance,
+                                    PANEL_FONT_HEIGHT);
+                for (int row = 0; row < PANEL_FONT_HEIGHT; ++row) {
+                    const int y = top + row;
+                    if (y < 0 || y >= g_panel.h) continue;
+                    for (int col = 0; col < panel_glyphs[g].advance; ++col) {
+                        const unsigned a = tmp[row * panel_glyphs[g].advance + col];
+                        if (x + col >= 0 && x + col < g_panel.w && a) {
+                            uint8_t* d = &g_panel.draw[y * g_panel.w + x + col];
+                            const unsigned v = PANEL_BG + (PANEL_FG - PANEL_BG) * a / 255;
+                            if (v > *d) *d = (uint8_t)v;
+                        }
+                    }
+                }
+            }
+            x += panel_glyphs[g].advance;
+            continue;
+        }
         for (int row = 0; row < PANEL_FONT_HEIGHT; ++row) {
             const int y = top + row;
             if (y < 0 || y >= g_panel.h)
@@ -821,6 +867,26 @@ static void panel_text_at(const char* t, int x, int top, int align)
                 const unsigned v = PANEL_BG + (PANEL_FG - PANEL_BG) * a / 255;
                 if (v > *d)
                     *d = (uint8_t)v;
+            }
+        }
+        if (diac == NBT_DIAC_ACUTE || diac == NBT_DIAC_TILDE || diac == NBT_DIAC_UMLAUT) {
+            uint8_t tmp[32 * 40];
+            if (gw < 32 && PANEL_FONT_HEIGHT < 40) {
+                memset(tmp, 0, sizeof(tmp));
+                nbt_es_stamp_diac(tmp, gw, PANEL_FONT_HEIGHT, 0, 0, gw, PANEL_FONT_HEIGHT,
+                                  base >= 'A' && base <= 'Z', diac);
+                for (int row = 0; row < PANEL_FONT_HEIGHT; ++row) {
+                    const int y = top + row;
+                    if (y < 0 || y >= g_panel.h) continue;
+                    for (int col = 0; col < gw; ++col) {
+                        const unsigned a = tmp[row * gw + col];
+                        if (gx + col >= 0 && gx + col < g_panel.w && a) {
+                            uint8_t* d = &g_panel.draw[y * g_panel.w + gx + col];
+                            const unsigned v = PANEL_BG + (PANEL_FG - PANEL_BG) * a / 255;
+                            if (v > *d) *d = (uint8_t)v;
+                        }
+                    }
+                }
             }
         }
         x += panel_glyphs[g].advance;
@@ -967,7 +1033,9 @@ static void panel_compose(void)
                 started[0] = 0;
             }
         }
-        const char* const title = !paged ? "Trip computer" : g_panel.page == 2 ? "Vehicle" : "Trip";
+        const int es = nbt_lang_is_spanish();
+        const char* const title = es ? (!paged ? "Ordenador de viaje" : g_panel.page == 2 ? "Vehículo" : "Viaje")
+                                     : (!paged ? "Trip computer" : g_panel.page == 2 ? "Vehicle" : "Trip");
         panel_text_at(title, R, PANEL_PAD_Y, 0);
         if (avg[0])
             panel_text_at(avg, L, PANEL_PAD_Y, 2);

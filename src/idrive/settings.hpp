@@ -378,16 +378,21 @@ static inline bool resetAll() {
 }
 // About's line of slot 'a' / 'b'; running: the slot in use or 0. "(in use, srm)": loaded through the SRM part
 // (user 2026-12-22)
-static inline void slotLine(char s,char running,char* line,size_t size) {
+static inline void slotLine(char s,char running,char* line,size_t size,bool spanish=false) {
     char v[64];slotVersion(s,v,sizeof(v));
     bool srm=false;
     if(s==running){const int fd=openRam(kSlotSrm);if(fd>=0){srm=true;close(fd);}}
+    if(spanish){
+        if(!slotHas(s,kSlotMain))snprintf(line,size,"Ranura %c: vac\xc3\xad" "a",s-'a'+'A');
+        else snprintf(line,size,"Ranura %c: %s%s",s-'a'+'A',v[0]?v:"sin archivo de versi\xc3\xb3" "n",s==running?srm?" (en uso, srm)":" (en uso)":slotHas(s,kSlotMark)?" (da\xc3\xb1" "ada)":"");
+        return;
+    }
     if(!slotHas(s,kSlotMain))snprintf(line,size,"Slot %c: empty",s-'a'+'A');
     else snprintf(line,size,"Slot %c: %s%s",s-'a'+'A',v[0]?v:"no version file",s==running?srm?" (in use, srm)":" (in use)":slotHas(s,kSlotMark)?" (broken)":"");
 }
 static inline char slotOther(char running) { return running=='a'?'b':running=='b'?'a':slotSelected(); }   // About's button offers it
 // Logging's grey lines; false: they are hidden
-static inline bool loggingLines(char line[4][96]) {
+static inline bool loggingLines(char line[4][96],bool spanish=false) {
     char dir[128];snprintf(dir,sizeof(dir),"%s%s",g_top,kLogActive);
     const bool on=flagSet(kFlagSessionLogs), active=access(dir,F_OK)==0;
     int sessions=0; long long bytes=0;
@@ -395,15 +400,21 @@ static inline bool loggingLines(char line[4][96]) {
     logCount(dir,&sessions,&bytes);
     pkgPath("logs.prev",dir,sizeof(dir));
     logCount(dir,&sessions,&bytes);
-    snprintf(line[0],96,"%s",on&&active?"Logging since the last start":on?"Logging starts after a reboot":"Logging stops after a reboot");
-    snprintf(line[1],96,"Sessions logged: %d",sessions);
-    snprintf(line[2],96,"Space used: %.1f MB of %lld MB",bytes/1048576.0,kLogLimit/1048576);
+    if(spanish){
+        snprintf(line[0],96,"%s",on&&active?"Registrando desde el \xc3\xbaltimo inicio":on?"El registro empieza al reiniciar":"El registro se detiene al reiniciar");
+        snprintf(line[1],96,"Sesiones registradas: %d",sessions);
+        snprintf(line[2],96,"Espacio usado: %.1f MB de %lld MB",bytes/1048576.0,kLogLimit/1048576);
+    }else{
+        snprintf(line[0],96,"%s",on&&active?"Logging since the last start":on?"Logging starts after a reboot":"Logging stops after a reboot");
+        snprintf(line[1],96,"Sessions logged: %d",sessions);
+        snprintf(line[2],96,"Space used: %.1f MB of %lld MB",bytes/1048576.0,kLogLimit/1048576);
+    }
     struct statvfs fs;
     pkgPath("",dir,sizeof(dir));
     if(statvfs(dir,&fs)==0){
         const double unit=fs.f_frsize?(double)fs.f_frsize:(double)fs.f_bsize;
-        snprintf(line[3],96,"Storage: %.0f MB free of %.0f MB",fs.f_bavail*unit/1048576.0,fs.f_blocks*unit/1048576.0);
-    } else snprintf(line[3],96,"Storage: size not known");
+        snprintf(line[3],96,spanish?"Almacenamiento: %.0f MB libres de %.0f MB":"Storage: %.0f MB free of %.0f MB",fs.f_bavail*unit/1048576.0,fs.f_blocks*unit/1048576.0);
+    } else snprintf(line[3],96,"%s",spanish?"Almacenamiento: tama\xc3\xb1o desconocido":"Storage: size not known");
     return on||active;
 }
 

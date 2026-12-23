@@ -44,6 +44,9 @@
 #ifndef NBT_NOTICE_H
 #define NBT_NOTICE_H
 
+#include "nbt_utf8_es.h"
+#include "nbt_step_i18n.h"
+
 #define NOTICE_FILE "/fs/ram3/nbt-aa-notice"
 #define NOTICE_FONT_FILE "nbt_notice.font"
 enum { NOTICE_NONE, NOTICE_CHECKING, NOTICE_VALIDATED };
@@ -194,9 +197,15 @@ static int notice_secs(long long now)
 static int notice_width(const char* t)
 {
     int w = 0;
-    for (; *t; ++t)
-        if (*t >= 32 && *t <= 126)
-            w += g_notice.glyph[*t - 32].advance;
+    while (t && *t) {
+        const unsigned cp = nbt_utf8_next(&t);
+        int diac = NBT_DIAC_NONE;
+        const int base = nbt_es_decompose(cp, &diac);
+        if (diac == NBT_DIAC_BULLET)
+            w += g_notice.glyph['o' - 32].advance;
+        else if (base >= 32 && base <= 126)
+            w += g_notice.glyph[base - 32].advance;
+    }
     return w;
 }
 
@@ -204,23 +213,45 @@ static int notice_width(const char* t)
 static void notice_text_at(const char* t, int cx, int top, int w)
 {
     int x = cx - notice_width(t) / 2;
-    for (; *t; ++t) {
-        if (*t < 32 || *t > 126)
+    while (t && *t) {
+        const unsigned cp = nbt_utf8_next(&t);
+        int diac = NBT_DIAC_NONE;
+        const int base = nbt_es_decompose(cp, &diac);
+        if (diac == NBT_DIAC_BULLET) {
+            const int adv = g_notice.glyph['o' - 32].advance;
+            nbt_es_stamp_bullet(g_notice.ink, w, g_notice.box_h, x, top, adv, g_notice.font_h);
+            x += adv;
             continue;
-        const struct notice_glyph* const g = &g_notice.glyph[*t - 32];
+        }
+        if (base < 32 || base > 126)
+            continue;
+        const struct notice_glyph* const g = &g_notice.glyph[base - 32];
         const unsigned char* bits = g_notice.bits + g->offset;
         const int gx = x + g->left;
+        const int inv = (diac == NBT_DIAC_INV_EXCL || diac == NBT_DIAC_INV_Q);
+        const int yshift = inv ? g_notice.font_h / 6 : 0;
+        if (diac == NBT_DIAC_LAQUO || diac == NBT_DIAC_RAQUO) {
+            nbt_es_stamp_guillemet(g_notice.ink, w, g_notice.box_h, x, top, g->advance, g_notice.font_h,
+                                   diac == NBT_DIAC_RAQUO);
+            x += g->advance;
+            continue;
+        }
         for (int row = 0; row < g_notice.font_h; ++row) {
-            const int y = top + row;
+            const int srow = inv ? (g_notice.font_h - 1 - row) : row;
+            const int y = top + row + yshift;
             if (y < 0 || y >= g_notice.box_h)
                 continue;
             for (int col = 0; col < g->width; ++col) {
+                const int scol = inv ? (g->width - 1 - col) : col;
                 const int px = gx + col;
-                const unsigned a = bits[row * g->width + col];
+                const unsigned a = bits[srow * g->width + scol];
                 if (px >= 0 && px < w && a > g_notice.ink[y * w + px])
                     g_notice.ink[y * w + px] = (uint8_t)a;
             }
         }
+        if (diac == NBT_DIAC_ACUTE || diac == NBT_DIAC_TILDE || diac == NBT_DIAC_UMLAUT)
+            nbt_es_stamp_diac(g_notice.ink, w, g_notice.box_h, gx, top, g->width, g_notice.font_h,
+                              base >= 'A' && base <= 'Z', diac);
         x += g->advance;
     }
 }
@@ -282,16 +313,29 @@ static int notice_draw(int look, int fw, int fh)
 {
     if (!g_notice.font_h)
         return -1;
-    char lines[3][64];
+    char lines[3][80];
     const int m = g_notice.secs / 60, s = g_notice.secs % 60;
+    const int es = nbt_lang_is_spanish();
     if (g_notice.state == NOTICE_CHECKING) {
-        snprintf(lines[0], sizeof(lines[0]), "Checking new version for stability (%d:%02d)...", m, s);
-        snprintf(lines[1], sizeof(lines[1]), "Please do not turn off or reboot the system, lock the");
-        snprintf(lines[2], sizeof(lines[2]), "vehicle, or turn off the engine, if running!");
+        if (es) {
+            snprintf(lines[0], sizeof(lines[0]), "Comprobando estabilidad de la nueva versión (%d:%02d)...", m, s);
+            snprintf(lines[1], sizeof(lines[1]), "No apagues ni reinicies el sistema, no cierres");
+            snprintf(lines[2], sizeof(lines[2]), "el vehículo ni apagues el motor si está en marcha.");
+        } else {
+            snprintf(lines[0], sizeof(lines[0]), "Checking new version for stability (%d:%02d)...", m, s);
+            snprintf(lines[1], sizeof(lines[1]), "Please do not turn off or reboot the system, lock the");
+            snprintf(lines[2], sizeof(lines[2]), "vehicle, or turn off the engine, if running!");
+        }
     } else {
-        snprintf(lines[0], sizeof(lines[0]), "Success. It is now safe to turn vehicle off or reboot.");
-        snprintf(lines[1], sizeof(lines[1]), "This notice won't be displayed again for this version");
-        snprintf(lines[2], sizeof(lines[2]), "and will automatically dismiss in %d:%02d.", m, s);
+        if (es) {
+            snprintf(lines[0], sizeof(lines[0]), "Validación correcta. Ya puedes apagar o reiniciar.");
+            snprintf(lines[1], sizeof(lines[1]), "Este aviso no volverá a mostrarse para esta versión");
+            snprintf(lines[2], sizeof(lines[2]), "y se cerrará automáticamente en %d:%02d.", m, s);
+        } else {
+            snprintf(lines[0], sizeof(lines[0]), "Success. It is now safe to turn vehicle off or reboot.");
+            snprintf(lines[1], sizeof(lines[1]), "This notice won't be displayed again for this version");
+            snprintf(lines[2], sizeof(lines[2]), "and will automatically dismiss in %d:%02d.", m, s);
+        }
     }
     int tw = 0;
     for (int k = 0; k < 3; ++k) {

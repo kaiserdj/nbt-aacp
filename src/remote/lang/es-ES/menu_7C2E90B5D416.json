@@ -1,0 +1,7 @@
+{
+	"Settings": "Ajustes",
+	"Back": "Atrás",
+	"The menu of the installed version was not found.": "No se encontró el menú de la versión instalada.",
+	"This ends the web server, and with it this page. It can be enabled again only in iDrive. Go on?": "Esto detiene el servidor web y cierra esta página. Solo podrá reactivarse desde iDrive. ¿Continuar?",
+	"All settings get their default values. That ends the web server too, and with it this page. Go on?": "Todos los ajustes volverán a sus valores por defecto. Esto también detiene el servidor web. ¿Continuar?"
+}

@@ -118,11 +118,12 @@ inline int usbForgetMarked() {
 }
 // "name (serial)", always with the serial (whole up to 12 characters, else its last 8); no name: by its kind. The
 // name at most 24 characters, so the row keeps its serial.
-inline void usbLabel(const Usb& u,char* out,size_t size) {
+inline void usbLabel(const Usb& u,char* out,size_t size,bool spanish=false) {
     const size_t l=strlen(u.id);
     const char* serial=l>12?u.id+l-8:u.id;
     char name[64];
-    snprintf(name,sizeof(name),"%s",u.name[0]?u.name:!strcmp(u.kind,"iphone")?"iPhone":!strcmp(u.kind,"android")?"Android phone":"USB device");
+    const char* fallback=!strcmp(u.kind,"iphone")?"iPhone":!strcmp(u.kind,"android")?(spanish?"Tel\xc3\xa9" "fono Android":"Android phone"):(spanish?"Dispositivo USB":"USB device");
+    snprintf(name,sizeof(name),"%s",u.name[0]?u.name:fallback);
     size_t chars=0,i=0;
     for(;name[i];++i)if(((unsigned char)name[i]&0xC0)!=0x80&&++chars>24)break;
     name[i]=0;
