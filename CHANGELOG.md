@@ -11,11 +11,11 @@ seen in a car, "host" that it was only tested on a PC or in the emulator.
 
 ### Cluster and head-up display
 
-- **6WA clusters need no option files any more.** The plug-in finds out by itself which one it is (right half or all the way
-  across), where it sits on the MOST bus and whether the guidance is on the HUD. Your files still work, and
+- **6WA clusters need no option files any more.** The plug-in finds out by itself which one it is (6WA-extended or
+  6WA-full), where it sits on the MOST bus and whether the guidance is on the HUD. Your files still work, and
   `cluster-f15-hud-off` and `guidance-active-off` switch the new part off (logisk, #304): car (F10 and X3 F25 with
-  the full 6WA, F32 with the right half one, no files set).
-- **Full 6WA: the speed limit and the alert moved left of the arrow.** A right turn went through them (logisk, #304): host.
+  the 6WA-full, F32 with the 6WA-extended, no files set).
+- **6WA-full: the speed limit and the alert moved left of the arrow.** A right turn went through them (logisk, #304): host.
 - **Trip data, recent calls and favourites also show in cars whose cluster sits at MOST address 0102** instead of 0101 (found
   by T3GGS, discussion 287): host. T3GGS put 0102 in by hand and has both lists: car (X3 F25).
 - **Wireless CarPlay: the arrow no longer goes away 60 s after the start,** for up to 5 s, and iDrive's recent calls,
@@ -29,6 +29,8 @@ seen in a car, "host" that it was only tested on a PC or in the emulator.
   5yjd48s9v2-commits, discussion 156): host. Not yet when the cluster answers for a head-up display, which some do without
   having one: those still need the file (car, 5yjd48s9v2-commits' F11). The full 6WB layout needs that value active and the
   cluster's own `NAVI_NBT_ENABLE` (KOMBI 3000) on "NBT display" (Ayhan5818 and ghreyy59, discussion 301): car (Ayhan5818's).
+- **One name for each cluster, everywhere: basic, 6WA-extended, 6WA-full and 6WB.** The README shows a photo of each, so you can
+  see which one you have.
 
 ### Early NBT software (2012, early 2013)
 
@@ -300,7 +302,7 @@ switched on.
 - 6WB HUD: more than 700 m before a turn the distance's "km" ran into the small arrow. BMW's own layout from 700 m on,
   with the distance further left, is now used all the way: simulated.
 - The web page's Live view shows the instrument cluster as we draw it: the guidance (rebuilt from the commands that
-  went to the cluster, placed as on a plain 6WA) or our list (calls, track, overlay menu), and has the steering wheel's
+  went to the cluster, placed as on a 6WA-extended) or our list (calls, track, overlay menu), and has the steering wheel's
   roller (up, push, down) for those lists; the iDrive controller on one side (its turn buttons either side of the
   cross, as before), the cluster with the roller on the other: host (the page drawn in a browser), not yet in a car.
 - The web page's messages and questions (reboot, replace files, install, the menu's confirmations, the microphone's
@@ -320,7 +322,7 @@ switched on.
   the right, mirrored: host.
 - The speed sign is drawn last, over everything, with a 3.5 px black outline, the alert first (under the sign's edge
   where they meet, as BMW's own signs); sharp turns' near views at 95 %: host.
-- The lane row in a plain 6WA's wide area ends at x 196, where BMW's bar starts; 7 or 8 lanes made smaller to fit: host.
+- The lane row in a 6WA-extended's picture area ends at x 196, where BMW's bar starts; 7 or 8 lanes made smaller to fit: host.
 - While Waze computes its route again ("Rerouting", "Proceed to route" on the AltScreen) the cluster keeps the card it
   shows, as long as Waze does; it went blank at each recalculation. An empty AltScreen (the navigation ended) still
   clears it: host (the recorded drive W1: every whole "Rerouting" / "Proceed to route" picture read so, the cards
@@ -563,7 +565,7 @@ switched on.
   `test_screen_nav_pictures_host.c` reads a folder of the reader's snapshots with the expected readings (the owner's
   pictures stay out of git).
 - **6WA: BMW's pictures in their whole field (car, one 6WA):** BMW's 6WA pictures and lane row fill x -1..225,
-  y 0..160 (`--boxes` on the car), the area 0x09 / 0x0A, not the 0x05 / 0x06 box. With BMW's shapes a plain 6WA now
+  y 0..160 (`--boxes` on the car), the area 0x09 / 0x0A, not the 0x05 / 0x06 box. With BMW's shapes a 6WA-extended now
   draws there: BMW's lane row below the cluster's band (y 128..160), the speed sign at x 146..198 (64 sides, ring 19 %
   of its radius, palette 0x04 white, 0x0B red, 0x0A black), the alert under it, BMW's bar 0x16 from 320 m, the street
   in the text line 0x02. A 6WA draws filled polygons only: BMW's lines go as one band a segment, its circles as
