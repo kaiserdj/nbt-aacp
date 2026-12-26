@@ -13,15 +13,26 @@
 // Car 2026-12-23 (F30 BKOMBI): "02 13 01 00 ff ff" + "NBT TEST" from our own MOST device showed on the cluster; list ids
 // 01 and 03 did nothing. The HMI writes its own line at every roller turn; the last line sent stays.
 #pragma once
+#include <stdio.h>
+#include <string.h>
 #include "kombi_list.hpp"
 
 namespace kbasic {
 
-enum { kMaxChars = 30, kListId = 0x02, kDecideMs = 3000 };
+enum { kMaxChars = 25, kNavMaxChars = 22, kListId = 0x02, kDecideMs = 3000 };
 enum Fkt { kLine = 0xC04 };
 enum Kind { kWait, kSixWa, kBasic, kNone };
 // the arrows of the track list's words, written past the symbol filter (not car-tested; '>' / '<' if they show '?')
 const unsigned kArrowNext = 0x203A, kArrowPrev = 0x2039;
+
+inline bool isSpanish(const char* langFile = "/fs/ram3/nbt-aa-language") {
+    char buf[32];
+    FILE* f = langFile ? fopen(langFile, "r") : 0;
+    if (!f) return false;
+    const bool ok = fgets(buf, (int)sizeof(buf), f) != 0;
+    fclose(f);
+    return ok && buf[0] == 'e' && buf[1] == 's';
+}
 
 // focus 1-based
 inline uint8_t flags(unsigned rows, unsigned focus, bool selectable) {
@@ -35,10 +46,10 @@ inline void head(std::vector<uint8_t>& v, uint8_t id, uint8_t flags) {
     v.push_back(0x00);
 }
 
-inline std::vector<uint8_t> line(uint8_t id, uint8_t flags, const std::string& text) {
+inline std::vector<uint8_t> line(uint8_t id, uint8_t flags, const std::string& text, size_t maxChars = kMaxChars) {
     std::vector<uint8_t> v;
     head(v, id, flags);
-    kombi::putText(v, text, kMaxChars);
+    kombi::putText(v, text, maxChars);
     kombi::put16(v, 0);
     return v;
 }
@@ -50,18 +61,18 @@ inline std::vector<uint8_t> clear() {
 }
 
 // a row; the track list's symbol rows as words: sym 1 (its top row) next, sym 2 previous
-inline std::vector<uint8_t> rowLine(uint8_t id, uint8_t flags, const kombi::Row& r) {
+inline std::vector<uint8_t> rowLine(uint8_t id, uint8_t flags, const kombi::Row& r, bool es = isSpanish()) {
     if (!r.text.empty() || (r.sym != 1 && r.sym != 2)) return line(id, flags, r.text);
     std::vector<uint8_t> v;
     head(v, id, flags);
     if (r.sym == 1) {
-        kombi::putText(v, "Next track", kMaxChars);
+        kombi::putText(v, es ? "Siguiente pista" : "Next track", kMaxChars);
         kombi::put16(v, ' ');
         kombi::put16(v, kArrowNext);
     } else {
         kombi::put16(v, kArrowPrev);
         kombi::put16(v, ' ');
-        kombi::putText(v, "Previous track", kMaxChars);
+        kombi::putText(v, es ? "Pista anterior" : "Previous track", kMaxChars);
     }
     kombi::put16(v, 0);
     return v;
@@ -93,6 +104,107 @@ inline Kind decide(bool kombiAnswered, bool basicAnswered, long long waitedMs) {
     if (kombiAnswered) return kSixWa;
     if (waitedMs < kDecideMs) return kWait;
     return basicAnswered ? kBasic : kNone;
+}
+
+// --- Turn-by-turn navigation on BKombi (3002 E0/02 C04, flags = 0x00 -> no checkmark) ---
+// Uses only the 8 Unicode arrows verified on MINI F56 BKombi (2026-12-26):
+//   U+2191 ↑  U+2193 ↓  U+2190 ←  U+2192 →  U+2197 ↗  U+2196 ↖  U+21BB ↻  U+21BA ↺
+inline std::string navArrow(int type, int exitNo, long long /*angle*/, bool /*hasAngle*/) {
+    switch (type) {
+        case 32: case 33: case 43: case 44: {   // clockwise roundabout
+            std::string s = "\xe2\x86\xbb";     // ↻
+            if (exitNo >= 1 && exitNo <= 9) s.push_back((char)('0' + exitNo));
+            return s;
+        }
+        case 34: case 35: case 45: case 46: {   // counter-clockwise roundabout
+            std::string s = "\xe2\x86\xba";     // ↺
+            if (exitNo >= 1 && exitNo <= 9) s.push_back((char)('0' + exitNo));
+            return s;
+        }
+        case 3: case 5: case 13: case 21: case 23: case 25: case 27:
+            return "\xe2\x86\x96";              // ↖ slight / keep / exit left
+        case 4: case 6: case 14: case 22: case 24: case 26: case 28:
+            return "\xe2\x86\x97";              // ↗ slight / keep / exit right
+        case 7: case 9: case 15: case 17:
+            return "\xe2\x86\x90";              // ← turn / sharp left
+        case 8: case 10: case 16: case 18:
+            return "\xe2\x86\x92";              // → turn / sharp right
+        case 11: case 12: case 19: case 20:
+        case 39: case 40: case 41: case 42:
+            return "\xe2\x86\x93";              // ↓ U-turn / destination
+        default:
+            return "\xe2\x86\x91";              // ↑ straight / depart
+    }
+}
+
+inline std::string navDist(const std::string& distText, long long distM) {
+    if (!distText.empty()) {
+        std::string out;
+        for (size_t i = 0; i < distText.size(); ++i)
+            if (distText[i] != ' ' && distText[i] != '\t') out.push_back(distText[i]);
+        if (!out.empty()) return out;
+    }
+    char b[32];
+    if (distM >= 10000) {
+        snprintf(b, sizeof(b), "%lldkm", (distM + 500) / 1000);
+        return b;
+    }
+    if (distM >= 1000) {
+        snprintf(b, sizeof(b), "%.1fkm", (double)distM / 1000.0);
+        return b;
+    }
+    if (distM > 0) {
+        snprintf(b, sizeof(b), "%lldm", distM);
+        return b;
+    }
+    return "";
+}
+
+inline void putUtf8Raw(std::vector<uint8_t>& v, const std::string& utf8, size_t maxChars, size_t& written) {
+    const unsigned char* p = (const unsigned char*)utf8.c_str();
+    while (*p && written < maxChars) {
+        unsigned cp = *p++;
+        if (cp >= 0xC0) {
+            const int more = cp >= 0xF0 ? 3 : cp >= 0xE0 ? 2 : 1;
+            cp &= more == 1 ? 0x1F : more == 2 ? 0x0F : 0x07;
+            for (int i = 0; i < more && (*p & 0xC0) == 0x80; ++i)
+                cp = (cp << 6) | (*p++ & 0x3F);
+        } else if (cp >= 0x80) {
+            continue;
+        }
+        if (cp < 0x20 || cp > 0xFFFF) continue;
+        kombi::put16(v, (unsigned)cp);
+        ++written;
+    }
+}
+
+inline std::string navText(int type, int exitNo, long long angle, bool hasAngle,
+                           const std::string& distText, long long distM,
+                           const std::string& road, bool es) {
+    std::string out = navArrow(type, exitNo, angle, hasAngle);
+    const std::string d = navDist(distText, distM);
+    if (!d.empty()) {
+        out.push_back(' ');
+        out += d;
+    }
+    std::string r = road;
+    if (r.empty() && (type == 39 || type == 40 || type == 41 || type == 42))
+        r = es ? "Destino" : "Destination";
+    if (!r.empty()) {
+        out.push_back(' ');
+        out += r;
+    }
+    return out;
+}
+
+// Encodes a navigation turn line with flags = 0x00 (no checkmark), keeping arrow codepoints intact past symbol filter.
+inline std::vector<uint8_t> navLine(const std::string& text, size_t maxChars = kNavMaxChars) {
+    std::vector<uint8_t> v;
+    head(v, kListId, 0x00);
+    size_t written = 0;
+    putUtf8Raw(v, text, maxChars, written);
+    kombi::put16(v, 0);
+    return v;
 }
 
 }  // namespace kbasic
