@@ -52,6 +52,8 @@ It isn't running at all:
 - REMOTE_HMI and TERMINAL_UI have to be active in the HU_NBT coding, or install again with **Install with SRM** ticked. Some
   units only showed it after 6NR was added to the vehicle order.
 - Restart the head unit after installing, and don't cut the 2-minute check short.
+- Installed with a USB stick? The error iDrive shows at the end is normal. If holding the power button changed nothing, lock the
+  car, keep the key away and wait about 10 minutes: the update goes in when the head unit starts again after that.
 - It stopped after a crash or a coding change? Run **Install / Update** again.
 
 ## Holding BACK does nothing

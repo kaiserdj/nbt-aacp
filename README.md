@@ -195,9 +195,11 @@ slower. Setting it up, and what to do when it doesn't connect: **[docs/WIRELESS.
 2. Set **Method** to **USB stick**, choose the stick, and leave **Slot** on *the one not running (default)*.
    **Format the drive as FAT32 first** erases everything on the stick.
 3. Click **Write USB update**. The stick now holds `UPD12345.BIN`.
-4. In the car, plug it in and open <kbd>MENU</kbd> → **Settings** → **Software update**. iDrive then reports an error: that's
-   expected, the files are already on the head unit by then.
-5. **Take the stick out** and restart the head unit: hold the power button for 30 to 60 seconds.
+4. In the car, plug it in and open <kbd>MENU</kbd> → **Settings** → **Software update**. iDrive then reports an error, such as
+   "Operation currently not available": that's expected, the files are already on the head unit by then.
+5. **Take the stick out** and let the head unit restart. Lock the car, keep the key away from it and wait about 10 minutes, until
+   the head unit is asleep too. Then turn the ignition on. Holding the power button for 30 to 60 seconds is quicker, but in some
+   cars it doesn't restart anything.
 6. Go on with [After installing](#after-installing).
 
 ### Over the network cable (SSH)
