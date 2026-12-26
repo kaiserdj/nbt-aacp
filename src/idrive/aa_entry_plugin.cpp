@@ -3915,13 +3915,14 @@ static void codingLocked(const OeMap* m,int n){
     static bool known=false;   // the search for iDrive's home application is repeated until it is there
     if(known)return;
     const int cam=oeCoded(m,n,"va_CAMERA_SYSTEM_none"),rv=oeCoded(m,n,"va_MACRO_RV_C_nicht_aktiv"),pdc=oeCoded(m,n,"va_MACRO_PDC_nicht_aktiv"),
-              k6wa=oeCoded(m,n,"va_KOMBI_AUFLOESUNG_nicht_aktiv");
+              k6wa=oeCoded(m,n,"va_KOMBI_AUFLOESUNG_nicht_aktiv"),mfl=oeCoded(m,n,"va_MFL_SKIP_MINI_aktiv");
     known=cam>=0&&rv>=0&&pdc>=0&&k6wa>=0;
-    char msg[120];
-    snprintf(msg,sizeof msg,"coding: no camera %d, no rear view %d, no parking display %d, 6WA navigation %d",cam,rv,pdc,k6wa);
+    char msg[160];
+    snprintf(msg,sizeof msg,"coding: no camera %d, no rear view %d, no parking display %d, 6WA navigation %d, MFL_SKIP_MINI %d",cam,rv,pdc,k6wa,mfl);
     plog(msg,0);
     if(cam==1&&rv==1&&pdc==1)touch("/fs/ram3/nbt-aa-no-reverse-view");
     if(k6wa==1)touch("/fs/ram3/nbt-aa-kombi-6wa");
+    if(mfl==1)touch("/fs/ram3/nbt-aa-mfl-skip");
 }
 static void lumTryHook(){
     pthread_mutex_lock(&g_oeMu);

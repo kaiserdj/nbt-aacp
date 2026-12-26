@@ -147,7 +147,32 @@ static inline int splash_detect_theme(const char* rt_dir)
             return SPLASH_BMW;
     }
     snprintf(p, sizeof(p), "%s/mini-screen", rt);
-    if (access("/mnt/data/iba.mini", F_OK) == 0 || access(p, F_OK) == 0)
+    if (access(p, F_OK) == 0)
+        return SPLASH_MINI;
+#ifndef _WIN32
+    {
+        char target[128];
+        const ssize_t n = readlink("/mnt/data/iba", target, sizeof(target) - 1);
+        if (n > 0) {
+            size_t len;
+            target[n] = 0;
+            len = strlen(target);
+            if (len > 1 && target[len - 1] == '/')
+                --len;
+            if ((len == 8 && memcmp(target, "iba.mini", 8) == 0) ||
+                (len > 8 && memcmp(target + len - 9, "/iba.mini", 9) == 0))
+                return SPLASH_MINI;
+            if ((len == 8 && memcmp(target, "iba.bmwi", 8) == 0) ||
+                (len > 8 && memcmp(target + len - 9, "/iba.bmwi", 9) == 0))
+                return SPLASH_BMWI;
+            if ((len == 6 && memcmp(target, "iba.rr", 6) == 0) ||
+                (len > 6 && memcmp(target + len - 7, "/iba.rr", 7) == 0))
+                return SPLASH_RR;
+            return SPLASH_BMW;
+        }
+    }
+#endif
+    if (access("/mnt/data/iba.mini", F_OK) == 0)
         return SPLASH_MINI;
     if (access("/mnt/data/iba.bmwi", F_OK) == 0)
         return SPLASH_BMWI;

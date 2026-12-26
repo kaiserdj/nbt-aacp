@@ -355,6 +355,7 @@ SPANISH = {
     'Uninstall': 'Desinstalar',
     'Uninstall CarPlay / Android Auto support?': '¿Desinstalar CarPlay / Android Auto?',
     'Could not queue the uninstall': 'No se pudo programar la desinstalación',
+    '(no entries)': '(sin entradas)',
     # XML-only checkbox texts (assigned text IDs at build time below)
     'Limit supplied power for connected device': 'Limitar energía suministrada al dispositivo',
     'Show overlay on the left side': 'Mostrar superposición a la izquierda',
@@ -371,6 +372,7 @@ SPANISH = {
     "Offer CarPlay / Android Auto data from vehicle's GPS": 'Enviar datos del GPS del coche al móvil',
     'Enable web interface on port 8000': 'Activar interfaz web en puerto 8000',
     'Enable SSH and SFTP on port 8000': 'Activar SSH y SFTP en puerto 8000',
+    'Bypass AU/HK app speed-lock *': 'Omitir bloqueo velocidad AU/HK *',
     'Hide image': 'Ocultar imagen',
     'Decode picture in software *': 'Decodificar vídeo por software *',
     'Limit display rate to 30 FPS *': 'Limitar pantalla a 30 FPS *',
