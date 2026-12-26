@@ -102,6 +102,7 @@
 #include "most/client.hpp"
 #include "kombi_list.hpp"
 #include "kombi_basic.hpp"
+#include "mini_zin.hpp"
 #include "cluster_scene.hpp"
 #include "car/ccs_config.hpp"
 #include "car/ccs_input.hpp"
@@ -3819,6 +3820,70 @@ void send(nbt::most::Client& most, uint16_t fkt, const std::vector<uint8_t>& d, 
     m.data = d;
     most.send(m);
 }
+const char* const kClusterBasic = "/fs/ram3/nbt-cluster-basic";
+const char* const kNavState = "/fs/ram3/nbt-aa-native/nav.state";
+const char* const kNavOff = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/cluster-nav-off";
+long long g_navPollMs = 0, g_navSentMs = 0;
+bool g_navShowing = false;
+std::string g_navLastText;
+bool g_wasSession = false;
+bool g_zinEnabled = false;
+long long g_zinCheckMs = 0;
+bool g_zinCallRingOn = false;
+int g_zinLastCallSt = 0;
+bool g_zinNavOn = false;
+long long g_zinNavOffMs = 0, g_zinNavLastAt = 0;
+int g_zinLastNavType = -1;
+std::string g_zinLastNavRoad;
+bool g_zinNavNearSent = false;
+
+void sendZin(nbt::most::Client& most, uint16_t fkt, const std::vector<uint8_t>& d) {
+    nbt::most::Msg m;
+    m.txType = 0; m.varTag = 2; m.varVal = 0; m.hdrTag = 0xFFFFu;
+    m.dst = mzin::kDev; m.src = (uint16_t)most.deviceId();
+    m.fblock = mzin::kFBlock; m.inst = mzin::kInst; m.fkt = fkt;
+    m.opType = mzin::kOpStart;
+    m.data = d;
+    most.send(m);
+}
+
+struct NavSnap {
+    int status, type, exitNo;
+    long long angle, distM;
+    bool hasAngle, active;
+    std::string distText, road;
+};
+
+NavSnap readNavSnap() {
+    NavSnap n;
+    n.status = n.type = n.exitNo = 0;
+    n.angle = 0; n.distM = -1;
+    n.hasAngle = n.active = false;
+    struct stat st;
+    if (stat(kNavState, &st) != 0) return n;
+    const long age = (long)(time(0) - st.st_mtime);
+    if (age > 15) return n;
+    FILE* f = fopen(kNavState, "r");
+    if (!f) return n;
+    char line[300];
+    while (fgets(line, sizeof(line), f)) {
+        size_t l = strlen(line);
+        while (l && (line[l - 1] == '\n' || line[l - 1] == '\r')) line[--l] = 0;
+        if (!strncmp(line, "status=", 7)) n.status = atoi(line + 7);
+        else if (!strncmp(line, "type=", 5)) n.type = atoi(line + 5);
+        else if (!strncmp(line, "angle=", 6)) n.angle = atoll(line + 6);
+        else if (!strncmp(line, "has_angle=", 10)) n.hasAngle = atoi(line + 10) != 0;
+        else if (!strncmp(line, "dist_m=", 7)) n.distM = atoll(line + 7);
+        else if (!strncmp(line, "dist_text=", 10)) n.distText = line + 10;
+        else if (!strncmp(line, "road=", 5)) n.road = line + 5;
+        else if (!strncmp(line, "exit_number=", 12)) n.exitNo = atoi(line + 12);
+        else if (!strncmp(line, "exitno=", 7)) n.exitNo = atoi(line + 7);
+    }
+    fclose(f);
+    n.active = (n.status == 1);
+    return n;
+}
+
 // the base cluster's line: a Set of C04 to the ZGW (car 2026-12-23)
 void sendLine(nbt::most::Client& most, const std::vector<uint8_t>& d) {
     nbt::most::Msg m;
@@ -4014,13 +4079,23 @@ std::string nowTitle() {
 // play / pause signs, car 2026-12-04: ASCII is safe), nothing while playing; /fs/ram3/nbt-aa-media (2 playing,
 // 3 paused) comes from either phone. A change of either redraws the list (step).
 std::string shownTitle() { return (mediaState() == 3 ? "|| " : "") + nowTitle(); }
+// direct-skip mode (e.g. MINI wheel-direct-skip): ▲/▼ skip immediately on 1st press
+bool directSkip() {
+    return access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/wheel-direct-skip-off", F_OK) != 0 &&
+           (access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/wheel-direct-skip", F_OK) == 0 ||
+            access("/fs/ram3/nbt-aa-mfl-skip", F_OK) == 0);
+}
 // a track list can be shown: a session runs and its title comes (CarPlay always; Android Auto once the phone has sent
 // a title: before that, and with a phone that sends none, the roller keeps its keys)
 bool trackList() {
-    if (access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/wheel-direct-skip-off", F_OK) != 0 &&
-        (access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/wheel-direct-skip", F_OK) == 0 ||
-         access("/fs/ram3/nbt-aa-mfl-skip", F_OK) == 0)) return false;
     return sessionRunning() && (carPlaySession() || access("/fs/ram3/nbt-aa-nowplaying", F_OK) == 0);
+}
+// direct-skip on BKombi: keep current song title on 3002 E0/02 C04 (no <next>/<prev> rows) instead of "No entries"
+void mediaTitleOnly() {
+    g_title = shownTitle();
+    begin(kMedia, kombi::skipListInfo(), kMediaMs);
+    add(kombi::textRow(g_title, true), "playpause");
+    g_cur.focus = 1;
 }
 // the track list: the cluster draws symbol 01 (top) as next, 02 (bottom) as previous (car 2026-12-03, user); 10 s
 // (user: a track change can take a while over the network)
@@ -4148,6 +4223,12 @@ void callAgain(nbt::most::Client& most, const char* why) {
 // push on the arrow skips). CarPlay and Android Auto alike (user 2026-12-04); an Android Auto phone that has sent no
 // title yet: the skip at once, as before (trackList).
 void onTurn(nbt::most::Client& most, int dir) {
+    if (g_cur.kind == kMedia && directSkip()) {
+        mediaKey(dir > 0 ? g_wheelDown : g_wheelUp, dir > 0 ? "WHEEL_DOWN" : "WHEEL_UP");
+        extend();
+        if (g_basic) g_cur.againAt = nowMs() + kAgainMs;
+        return;
+    }
     if (g_cur.kind != kNone && g_cur.kind != kEnded) {
         if (moveFocus(dir)) position(most);
         extend();
@@ -4155,6 +4236,15 @@ void onTurn(nbt::most::Client& most, int dir) {
     }
     if (callNow()) { callAgain(most, "turn"); return; }   // no track skips during the iPhone's call
     if (!wheelAllowed(dir > 0 ? "WHEEL_DOWN" : "WHEEL_UP")) return;
+    if (directSkip()) {
+        mediaKey(dir > 0 ? g_wheelDown : g_wheelUp, dir > 0 ? "WHEEL_DOWN" : "WHEEL_UP");
+        if (g_basic && trackList()) {
+            mediaTitleOnly();
+            show(most, "direct-skip");
+            g_cur.againAt = nowMs() + kAgainMs;
+        }
+        return;
+    }
     if (trackList()) {
         mediaList(dir > 0 ? 3 : 1);
         show(most, "turn");
@@ -4276,10 +4366,15 @@ void step(nbt::most::Client& most) {
     if (kind != g_kind) {
         const bool basic = kind == kbasic::kBasic;
         if (basic != g_basic) close(most, "cluster mode");   // the way the list went
-        if (basic) printf("[Cluster] base cluster (KOMBI low): lists as one line to 3002 E0/02\n");
-        else if (kind == kbasic::kSixWa && g_basic) printf("[Cluster] the cluster at 0101 answered: lists to it again\n");
-        else if (kind == kbasic::kNone)
-            printf("[Cluster] no cluster answered the function list request: lists to 0101 as before\n");
+        if (basic) {
+            printf("[Cluster] base cluster (KOMBI low): lists as one line to 3002 E0/02\n");
+            touchFile(kClusterBasic, "3002-E0-02\n");
+        } else {
+            unlink(kClusterBasic);
+            if (kind == kbasic::kSixWa && g_basic) printf("[Cluster] the cluster at 0101 answered: lists to it again\n");
+            else if (kind == kbasic::kNone)
+                printf("[Cluster] no cluster answered the function list request: lists to 0101 as before\n");
+        }
         g_basic = basic;
         g_kind = kind;
     }
@@ -4292,11 +4387,90 @@ void step(nbt::most::Client& most) {
         // 16 messages and ~0.36 s of this loop every 10 s for the whole drive; the others answered the first
         g_subscribeAt = now + (++g_subscribeTries < 6 ? kSubscribeMs : 6 * kSubscribeMs);
     }
-    const bool phoneMode = telModeOn() && sessionRunning() && carPlaySession();
+    const bool sessNow = sessionRunning();
+    const bool phoneMode = telModeOn() && sessNow && carPlaySession();
     if (now - g_callPollMs >= 150) {
         g_callPollMs = now;
         if (phoneMode) callPoll(most);
         else if (g_call.st || !g_call.number.empty()) { g_call = Call(); g_call.st = g_call.dir = 0; }
+    }
+    // MINI central LED ring (ZIN, 2002 D1/07): auto-enabled on MINI, opt-out via mini-ring-off
+    if (!g_zinCheckMs || now - g_zinCheckMs >= 10000) {
+        g_zinCheckMs = now;
+        g_zinEnabled = mzin::isMiniZinEnabled();
+    }
+    if (g_zinEnabled) {
+        if (sessNow && !g_wasSession) {
+            sendZin(most, mzin::kFktAnim, mzin::animPayload(mzin::kAnimWelcome));
+            printf("[ZIN] session welcome animation 0x%02X\n", mzin::kAnimWelcome);
+        }
+        const bool ringNow = phoneMode && g_call.st == 2 && access("/fs/ram3/nbt-aa-call", F_OK) != 0;
+        if (ringNow && !g_zinCallRingOn) {
+            sendZin(most, mzin::kFktOverlay, mzin::overlayPayload(mzin::kOverlayCallRing, 0x01, true));
+            g_zinCallRingOn = true;
+            printf("[ZIN] incoming call ring overlay ON\n");
+        } else if (!ringNow && g_zinCallRingOn) {
+            sendZin(most, mzin::kFktOverlay, mzin::overlayPayload(mzin::kOverlayCallRing, 0x01, false));
+            g_zinCallRingOn = false;
+            printf("[ZIN] incoming call ring overlay OFF\n");
+        }
+        const bool activeCallNow = phoneMode && g_call.st >= 3 && g_call.st <= 5 && access("/fs/ram3/nbt-aa-call", F_OK) != 0;
+        const bool activeCallWas = g_zinLastCallSt >= 3 && g_zinLastCallSt <= 5;
+        if (activeCallNow && !activeCallWas) {
+            sendZin(most, mzin::kFktAnim, mzin::animPayload(mzin::kAnimCallActive));
+            printf("[ZIN] active call animation 0x%02X\n", mzin::kAnimCallActive);
+        }
+        g_zinLastCallSt = phoneMode ? g_call.st : 0;
+        if (g_zinNavOn && now >= g_zinNavOffMs) {
+            sendZin(most, mzin::kFktOverlay, mzin::overlayPayload(mzin::kOverlayNav, 0x00, false));
+            g_zinNavOn = false;
+        }
+    }
+    g_wasSession = sessNow;
+    // BKombi turn-by-turn navigation & ZIN nav maneuver pulse (reads nav.state every 500 ms)
+    if (now - g_navPollMs >= 500) {
+        g_navPollMs = now;
+        const bool navAllowed = sessNow && access(kNavOff, F_OK) != 0;
+        const NavSnap ns = (navAllowed && (g_basic || g_zinEnabled)) ? readNavSnap() : NavSnap();
+        if (g_zinEnabled && navAllowed && ns.active) {
+            const bool newMan = (ns.type != g_zinLastNavType || ns.road != g_zinLastNavRoad);
+            const bool enteringNear = (!newMan && !g_zinNavNearSent && ns.distM >= 0 && ns.distM <= 150);
+            if (newMan) { g_zinLastNavType = ns.type; g_zinLastNavRoad = ns.road; g_zinNavNearSent = (ns.distM >= 0 && ns.distM <= 150); }
+            if (enteringNear) g_zinNavNearSent = true;
+            if ((newMan || enteringNear) && (!g_zinNavLastAt || now - g_zinNavLastAt >= 10000)) {
+                sendZin(most, mzin::kFktOverlay, mzin::overlayPayload(mzin::kOverlayNav, 0x00, true));
+                g_zinNavOn = true;
+                g_zinNavOffMs = now + 4000;
+                g_zinNavLastAt = now;
+                printf("[ZIN] nav maneuver overlay ON (type=%d, dist=%lld)\n", ns.type, ns.distM);
+            }
+        } else if (!ns.active) {
+            g_zinLastNavType = -1;
+            g_zinLastNavRoad.clear();
+            g_zinNavNearSent = false;
+        }
+        if (g_basic && g_cur.kind == kNone) {
+            if (navAllowed && ns.active) {
+                const std::string nt = kbasic::navText(ns.type, ns.exitNo, ns.angle, ns.hasAngle,
+                                                       ns.distText, ns.distM, ns.road, kbasic::isSpanish());
+                if (nt != g_navLastText || !g_navShowing || now - g_navSentMs >= 12000) {
+                    sendLine(most, kbasic::navLine(nt));
+                    if (nt != g_navLastText || !g_navShowing)
+                        printf("[Cluster] BKombi nav: %s\n", nt.c_str());
+                    g_navLastText = nt;
+                    g_navSentMs = now;
+                    g_navShowing = true;
+                }
+            } else if (g_navShowing) {
+                sendLine(most, kbasic::clear());
+                g_navShowing = false;
+                g_navLastText.clear();
+                printf("[Cluster] BKombi nav cleared\n");
+            }
+        } else if (g_basic && g_cur.kind != kNone) {
+            // Yield display to active track/phone/menu list; force nav redraw when list closes
+            g_navSentMs = 0;
+        }
     }
     for (int i = 0; i < n; ++i) {
         if (q[i].ev == kTurn) onTurn(most, q[i].arg);
@@ -4309,7 +4483,7 @@ void step(nbt::most::Client& most) {
             g_cur.againAt = now + kAgainMs;
     }
     if (g_cur.kind == kNone) return;
-    if (!sessionRunning()) { close(most, "no session"); return; }
+    if (!sessNow) { close(most, "no session"); return; }
     if ((g_cur.kind == kRing && g_call.st != 2) || (g_cur.kind == kDial && !(g_call.st == 1 || g_call.st == 3))) {
         close(most, "call state");
         return;
@@ -4319,7 +4493,8 @@ void step(nbt::most::Client& most) {
         g_titlePollMs = now;
         if (shownTitle() != g_title) {
             const long long until = g_cur.until;
-            mediaList(g_cur.focus);
+            if (directSkip()) mediaTitleOnly();
+            else mediaList(g_cur.focus);
             g_cur.until = until;
             show(most, "title");
             return;

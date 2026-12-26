@@ -157,6 +157,7 @@ const char* const kNav = "/fs/ram3/nbt-aa-native/nav.state";
 const char* const kAaState = "/fs/ram3/nbt-aa-state";
 const char* const kCoded6wa = "/fs/ram3/nbt-aa-kombi-6wa";   // aa_entry_plugin: iDrive is coded for a 6WA's guidance
 const char* const kClusterNone = "/fs/ram3/nbt-cluster-none";
+const char* const kClusterBasic = "/fs/ram3/nbt-cluster-basic";
 const char* const kNavOff = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/cluster-nav-off";
 // A plain 6WA's drawing (g_wide6wa), tried live in the car (owner 2026-12-19: the arrows too far left, over the car's own
 // sign column, and a little big; where the speed sign and the alert go), from nbt_remote's Cluster page:
@@ -822,6 +823,7 @@ bool detectCluster() {
     bool again = false, others = false;
     while (cdetect::waiting(g_probeFktDone != 0, g_probeC04, nowMs() - tq) && !g_stop) {
         if (g_probeTxFail && !g_kombiSure && !g_probeFktDone && g_probeC04 < 0) break;
+        if (!g_kombiSure && !g_probeFktDone && g_probeC04 < 0 && access(kClusterBasic, F_OK) == 0) break;
         if (!again && g_kombi != first) {   // it is somewhere else: what is still open, asked there
             again = true;
             if (!g_probeFktDone) mostGet(g_kombi, kFb, 0x000);
@@ -831,6 +833,11 @@ bool detectCluster() {
             askElsewhere();
         }
         usleep(cdetect::kStepMs * 1000);
+    }
+    if (!g_kombiSure && !g_probeFktDone && g_probeC04 < 0 && access(kClusterBasic, F_OK) == 0) {
+        if (FILE* f = fopen(kClusterNone, "w")) { fputs("kombi-basic\n", f); fclose(f); }
+        printf("[cluster] BKombi confirmed by nbt_knob (no MOST 0101), guidance disabled\n");
+        return false;
     }
     if (g_probeTxFail && !g_kombiSure && !g_probeFktDone && g_probeC04 < 0) {
         if (FILE* f = fopen(kClusterNone, "w")) { fputs("no-most-0101\n", f); fclose(f); }
@@ -1948,8 +1955,19 @@ int main(int argc, char** argv) {
     else {
         if (!detectCluster()) { fflush(stdout); _exit(0); }
         for (int again = 0; again < 8 && cdetect::silent(g_probeFktDone != 0, g_probeC04) && !g_stop; ++again) {   // 6 s each
+            if (access(kClusterBasic, F_OK) == 0) {
+                if (FILE* f = fopen(kClusterNone, "w")) { fputs("kombi-basic\n", f); fclose(f); }
+                printf("[cluster] BKombi confirmed by nbt_knob (no MOST 0101), guidance disabled\n");
+                fflush(stdout); _exit(0);
+            }
             printf("[cluster] no answer at all: asked again\n");
             if (!detectCluster()) { fflush(stdout); _exit(0); }
+        }
+        if (cdetect::silent(g_probeFktDone != 0, g_probeC04) &&
+            (access("/mnt/data/iba.mini", F_OK) == 0 || access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/mini-screen", F_OK) == 0)) {
+            if (FILE* f = fopen(kClusterNone, "w")) { fputs("silent-0101-mini\n", f); fclose(f); }
+            printf("[cluster] MOST 0101 silent on MINI after all probes -> no MOST cluster, guidance disabled\n");
+            fflush(stdout); _exit(0);
         }
     }
     g_fastTx = true;
