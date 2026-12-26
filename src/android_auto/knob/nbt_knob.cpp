@@ -3793,12 +3793,16 @@ void send(nbt::most::Client& most, uint16_t fkt, const std::vector<uint8_t>& d, 
 const char* const kClusterBasic = "/fs/ram3/nbt-cluster-basic";
 const char* const kNavState = "/fs/ram3/nbt-aa-native/nav.state";
 const char* const kNavOff = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/cluster-nav-off";
+const char* const kNavAlways = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/bkombi-nav-always";
 long long g_navPollMs = 0, g_navSentMs = 0;
 bool g_navShowing = false;
 std::string g_navLastText;
+int g_navManType = -1;
+std::string g_navManRoad;
+long long g_navShowUntilMs = 0;
 
 struct NavSnap {
-    int status, type, exitNo;
+    int status, type, exitNo, unit;
     long long angle, distM;
     bool hasAngle, active;
     std::string distText, road;
@@ -3806,7 +3810,7 @@ struct NavSnap {
 
 NavSnap readNavSnap() {
     NavSnap n;
-    n.status = n.type = n.exitNo = 0;
+    n.status = n.type = n.exitNo = n.unit = 0;
     n.angle = 0; n.distM = -1;
     n.hasAngle = n.active = false;
     struct stat st;
@@ -3825,6 +3829,7 @@ NavSnap readNavSnap() {
         else if (!strncmp(line, "has_angle=", 10)) n.hasAngle = atoi(line + 10) != 0;
         else if (!strncmp(line, "dist_m=", 7)) n.distM = atoll(line + 7);
         else if (!strncmp(line, "dist_text=", 10)) n.distText = line + 10;
+        else if (!strncmp(line, "unit=", 5)) n.unit = atoi(line + 5);
         else if (!strncmp(line, "road=", 5)) n.road = line + 5;
         else if (!strncmp(line, "exit_number=", 12)) n.exitNo = atoi(line + 12);
         else if (!strncmp(line, "exitno=", 7)) n.exitNo = atoi(line + 7);
@@ -3891,11 +3896,23 @@ void listFile(bool open) {
     }
 }
 
+uint8_t basicListId(Kind k) {
+    switch (k) {
+        case kMedia: return kbasic::kIdMedia;
+        case kRecents:
+        case kFavs: return kbasic::kIdPhone;
+        case kRing: return kbasic::kIdVoice;
+        case kDial:
+        case kCall:
+        case kEnded: return kbasic::kIdContact;
+        default: return kbasic::kIdRadio;
+    }
+}
 // the whole list, under a new id, as the HMI: content (transmission type 1), position, info
 void show(nbt::most::Client& most, const char* why) {
     List& c = g_cur;
     c.id = newId();
-    if (g_basic) sendLine(most, kbasic::listLine(c.rows, c.focus, c.act));
+    if (g_basic) sendLine(most, kbasic::listLine(c.rows, c.focus, c.act, basicListId(c.kind)));
     else {
         send(most, kombi::kContent, kombi::content(c.id, c.rows), 1);
         send(most, kombi::kPosition, kombi::position(c.id, (unsigned)c.rows.size(), c.active, c.focus), 0);
@@ -3912,7 +3929,7 @@ void show(nbt::most::Client& most, const char* why) {
            c.active ? ", marked" : "");
 }
 void position(nbt::most::Client& most) {
-    if (g_basic) sendLine(most, kbasic::listLine(g_cur.rows, g_cur.focus, g_cur.act));
+    if (g_basic) sendLine(most, kbasic::listLine(g_cur.rows, g_cur.focus, g_cur.act, basicListId(g_cur.kind)));
     else send(most, kombi::kPosition, kombi::position(g_cur.id, (unsigned)g_cur.rows.size(), g_cur.active, g_cur.focus), 0);
     listFile(true);
 }
@@ -4209,7 +4226,12 @@ void onPush(nbt::most::Client& most) {
     }
     if (callNow() || g_cur.kind == kRing || g_cur.kind == kDial) return;
     if (!wheelAllowed("WHEEL_PUSH")) return;
-    if (trackList()) { mediaList(2); show(most, "push"); return; }
+    if (trackList()) {
+        if (directSkip() && g_basic) mediaTitleOnly();
+        else mediaList(2);
+        show(most, "push");
+        return;
+    }
     mediaKey(g_wheelPush, "WHEEL_PUSH");
 }
 void onLong(nbt::most::Client& most) {
@@ -4343,21 +4365,41 @@ void step(nbt::most::Client& most) {
         const NavSnap ns = navAllowed ? readNavSnap() : NavSnap();
         if (g_cur.kind == kNone) {
             if (navAllowed && ns.active) {
-                const std::string nt = kbasic::navText(ns.type, ns.exitNo, ns.angle, ns.hasAngle,
-                                                       ns.distText, ns.distM, ns.road, kbasic::isSpanish());
-                if (nt != g_navLastText || !g_navShowing || now - g_navSentMs >= 12000) {
-                    sendLine(most, kbasic::navLine(nt));
-                    if (nt != g_navLastText || !g_navShowing)
-                        printf("[Cluster] BKombi nav: %s\n", nt.c_str());
-                    g_navLastText = nt;
-                    g_navSentMs = now;
-                    g_navShowing = true;
+                if (ns.type != g_navManType || ns.road != g_navManRoad) {
+                    g_navManType = ns.type;
+                    g_navManRoad = ns.road;
+                    g_navShowUntilMs = now + 8000;
                 }
-            } else if (g_navShowing) {
-                sendLine(most, kbasic::clear());
-                g_navShowing = false;
-                g_navLastText.clear();
-                printf("[Cluster] BKombi nav cleared\n");
+                const bool alwaysOn = access(kNavAlways, F_OK) == 0;
+                const bool nearTurn = (ns.distM >= 0 && ns.distM <= 300);
+                const bool shouldShow = alwaysOn || nearTurn || now < g_navShowUntilMs;
+                if (shouldShow) {
+                    const std::string nt = kbasic::navText(ns.type, ns.exitNo, ns.angle, ns.hasAngle,
+                                                           ns.distText, ns.distM, ns.road, kbasic::isSpanish(), ns.unit);
+                    if (nt != g_navLastText || !g_navShowing || now - g_navSentMs >= 12000) {
+                        sendLine(most, kbasic::navLine(nt));
+                        if (nt != g_navLastText || !g_navShowing)
+                            printf("[Cluster] BKombi nav: %s\n", nt.c_str());
+                        g_navLastText = nt;
+                        g_navSentMs = now;
+                        g_navShowing = true;
+                    }
+                } else if (g_navShowing) {
+                    sendLine(most, kbasic::clear());
+                    g_navShowing = false;
+                    g_navLastText.clear();
+                    printf("[Cluster] BKombi nav paused (>300m)\n");
+                }
+            } else {
+                g_navManType = -1;
+                g_navManRoad.clear();
+                g_navShowUntilMs = 0;
+                if (g_navShowing) {
+                    sendLine(most, kbasic::clear());
+                    g_navShowing = false;
+                    g_navLastText.clear();
+                    printf("[Cluster] BKombi nav cleared\n");
+                }
             }
         } else {
             // Yield display to active track/phone/menu list; force nav redraw when list closes
