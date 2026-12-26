@@ -110,6 +110,11 @@ int main() {
     std::vector<uint8_t> nl = navLine(navText(8, 0, 0, false, "", 200, std::string(30, 'x'), false));
     check("nav cut at 22: flags 00", std::vector<uint8_t>(1, nl[1]), "00");
     check("nav cut at 22: size", std::vector<uint8_t>(1, (uint8_t)nl.size()), "35");   // 7 + 44 + 2 = 53 (0x35)
+    // smart list_id icons verified on MINI F56 BKombi (2026-12-26)
+    check("listLine kIdMedia", std::vector<uint8_t>(1, listLine(rows, 2, act, kIdMedia)[0]), "03");
+    check("listLine kIdPhone", std::vector<uint8_t>(1, listLine(rows, 2, act, kIdPhone)[0]), "08");
+    check("listLine kIdVoice", std::vector<uint8_t>(1, listLine(rows, 2, act, kIdVoice)[0]), "0a");
+    check("listLine kIdContact", std::vector<uint8_t>(1, listLine(rows, 2, act, kIdContact)[0]), "0b");
     // unit suffix tests (1 m, 2/3 km, 4/5 mi, 6 ft, 7 yd; no double suffix when already present)
     check("nav unit 1 m", navLine(navText(8, 0, 0, false, "80", 80, "", false, 1)),
           "02000100ffff00" "2192002000380030006d" "0000");
