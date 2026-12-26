@@ -32,7 +32,9 @@
 #include <string.h>
 #include <unistd.h>
 
+#ifndef PANEL_FONT_HEIGHT
 #include "nbt_panel_font.h"
+#endif
 #include "nbt_step_i18n.h"
 #include "nbt_utf8_es.h"
 
