@@ -36,8 +36,8 @@ Plug the phone in, or leave it in your pocket. Nothing is added to the dashboard
 <td valign="top"><img src="docs/images/icons/sound.svg" width="30" align="middle" alt="">&nbsp;&nbsp;<b>The car's own sound</b><br>Music, navigation voice and CarPlay calls through the car's speakers and microphone, with the steering wheel's buttons.</td>
 </tr>
 <tr>
-<td valign="top"><img src="docs/images/icons/cluster.svg" width="30" align="middle" alt="">&nbsp;&nbsp;<b>Instrument cluster</b><br>Turn arrow, distance, street and lanes, on the 6WB and the 6WA.</td>
-<td valign="top"><img src="docs/images/icons/hud.svg" width="30" align="middle" alt="">&nbsp;&nbsp;<b>Head-up display</b><br>The same in the HUD, on a 6WB by itself and on most 6WA cars. <a href="docs/CLUSTER-GUIDANCE.md">What each one shows</a></td>
+<td valign="top"><img src="docs/images/icons/cluster.svg" width="30" align="middle" alt="">&nbsp;&nbsp;<b>Instrument cluster</b><br>Turn arrow, distance, street and lanes, on the 6WA-extended, the 6WA-full and the 6WB. <a href="#clusters">Which one do I have?</a></td>
+<td valign="top"><img src="docs/images/icons/hud.svg" width="30" align="middle" alt="">&nbsp;&nbsp;<b>Head-up display</b><br>The same in the HUD, on most 6WA cars and on a 6WB by itself. <a href="docs/CLUSTER-GUIDANCE.md">What each one shows</a></td>
 </tr>
 <tr>
 <td valign="top"><img src="docs/images/icons/camera.svg" width="30" align="middle" alt="">&nbsp;&nbsp;<b>Makes room for reversing</b><br>Steps aside for the camera and the parking view, and comes back after.</td>
@@ -94,6 +94,35 @@ F45, F80, F82, F85, the i3 (I01) and the MINI F56. Yours isn't in the list? With
 
 [![All 133 owner reports](https://img.shields.io/badge/All%20133%20owner%20reports-0a84ff?style=for-the-badge)](docs/COMPATIBILITY.md)
 [![Add yours](https://img.shields.io/badge/Add%20yours-2ea44f?style=for-the-badge)](../../discussions/new?category=compatibility-reports)
+
+<a name="clusters"></a>
+### Which cluster do I have?
+
+The same model can have different ones, so go by the picture, not by the car. These are the names we use everywhere here:
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/cluster-type-basic.jpg" width="100%" alt="Basic cluster of a BMW: a small screen low between the dials"></td>
+<td width="50%"><img src="docs/images/cluster-type-6wa-extended.jpg" width="100%" alt="6WA-extended: the screen is in the right half, under the rev counter, with a turn arrow and 200 m"></td>
+</tr>
+<tr>
+<td valign="top"><b>Basic</b><br>A small screen low between the dials. In a MINI it sits <a href="docs/images/cluster-type-basic-mini.jpg">in the speedometer</a>. No turn arrows from the phone yet.</td>
+<td valign="top"><b>6WA-extended</b><br>The screen is in the right half, under the rev counter. Seen in the F30, F31, F32, F33, F34, F36 and F82.</td>
+</tr>
+<tr>
+<td><img src="docs/images/cluster-type-6wa-full.jpg" width="100%" alt="6WA-full: the screen goes all the way across under both dials, with a turn arrow in the middle"></td>
+<td><img src="docs/images/cluster-type-6wb.jpg" width="100%" alt="6WB: the whole cluster is one screen, with the turn arrow between the dials"></td>
+</tr>
+<tr>
+<td valign="top"><b>6WA-full</b><br>The screen goes all the way across, under both dials. Seen in the F10, F11, F15 and F25.</td>
+<td valign="top"><b>6WB</b><br>The whole cluster is one screen, the dials and needles too. Seen in the F02, F07, F10 and F11.</td>
+</tr>
+</table>
+
+6WA and 6WB are BMW's option codes. A head-up display is extra and doesn't change the name. Still not sure?
+[What the log says](docs/CLUSTER-GUIDANCE.md#what-it-finds-out-by-itself).
+
+<sub>Photos: [stanislavnastasiu-dev](https://github.com/stanislavnastasiu-dev) (basic), [kaiserdj](https://github.com/kaiserdj) (basic, MINI), [logisk](https://github.com/logisk) (6WA-extended), [tofandao-stack](https://github.com/tofandao-stack) (6WA-full), [BH5HDJ](https://github.com/BH5HDJ) (6WB).</sub>
 
 <a name="wi-fi-adapters"></a>
 ## <img src="docs/images/icons/wifi.svg" width="28" align="top" alt=""> Wi-Fi adapters
@@ -347,7 +376,7 @@ taken from the commit history and the discussions, and the achievements, which a
 <li><b>Sound</b>: the music source in the Multimedia menu, a limiter, no crackling between songs, lost wireless packets asked for again</li>
 <li><b>Wireless</b>: CarPlay over a USB stick or the car's own Wi-Fi module</li>
 <li><b>GPS</b>: the car's position for CarPlay, and dead reckoning where there is no signal</li>
-<li><b>Cluster</b>: calls, favourites and the track behind the wheel, the full 6WA layout, Waze's speed sign</li>
+<li><b>Cluster</b>: calls, favourites and the track behind the wheel, the 6WA-full layout, Waze's speed sign</li>
 <li><b>iDrive</b>: the settings menus, the trip computer and volume overlays, the way back after the parking view</li>
 <li><b>Browser</b>: iDrive on a laptop, with the cluster and a route simulation</li>
 <li><b>Safety</b>: two slots, a stick that switches it all off, an installer that checks every command, an install without coding</li>
@@ -497,7 +526,7 @@ No commits of their own in here, but they found out how the car works, and the c
 </tr>
 <tr>
 <td width="33%" align="center" valign="top"><a href="https://github.com/alexwafer"><img src="https://avatars.githubusercontent.com/u/108192843?v=4&amp;s=128" width="64" alt="alexwafer"></a><br><b><a href="https://github.com/alexwafer">alexwafer</a></b><br><img src="https://img.shields.io/badge/The%20time%20traveller-0a84ff?style=for-the-badge" alt="The time traveller"><br><br>Wireless CarPlay on a 2012 NBT: found the one Bluetooth message the early software refuses.<br><sub><a href="https://github.com/valinet/nbt-aacp/discussions/238">discussion 238</a></sub><br><br>🕰️ <b>Older than the feature</b><br><i>works anyway</i></td>
-<td width="33%" align="center" valign="top"><a href="https://github.com/bartekbilin"><img src="https://avatars.githubusercontent.com/u/364149976?v=4&amp;s=128" width="64" alt="bartekbilin"></a><br><b><a href="https://github.com/bartekbilin">bartekbilin</a></b><br><img src="https://img.shields.io/badge/The%20field%20recorder-5b7083?style=for-the-badge" alt="The field recorder"><br><br>Recordings of BMW's own head-up display messages, the pattern for the colour layout.<br><sub><a href="https://github.com/valinet/nbt-aacp/discussions/40">discussion 40</a></sub><br><br>🎙️ <b>Caught on tape</b><br><i>BMW, in its own words</i></td>
+<td width="33%" align="center" valign="top"><a href="https://github.com/bartekbilin"><img src="https://avatars.githubusercontent.com/u/364149976?v=4&amp;s=128" width="64" alt="bartekbilin"></a><br><b><a href="https://github.com/bartekbilin">bartekbilin</a></b><br><img src="https://img.shields.io/badge/The%20field%20recorder-5b7083?style=for-the-badge" alt="The field recorder"><br><br>Recordings of BMW's own head-up display messages, the pattern for the 6WA-full layout.<br><sub><a href="https://github.com/valinet/nbt-aacp/discussions/40">discussion 40</a></sub><br><br>🎙️ <b>Caught on tape</b><br><i>BMW, in its own words</i></td>
 </tr>
 </table>
 

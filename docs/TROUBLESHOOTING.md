@@ -66,7 +66,8 @@ Tick **Hold BACK button to open CarPlay / Android Auto** in
 **No turn arrows in the instrument cluster or the HUD.**
 
 Navigation > **Show directions in cluster / HUD** has to be ticked, and
-a route running. The plug-in finds out by itself whether the cluster is a 6WA or a 6WB. Some 6WA cars with a HUD need
+a route running. The plug-in finds out by itself which cluster it is: 6WA-extended, 6WA-full or 6WB. A
+basic one doesn't show the phone's arrows yet ([which one do I have?](../README.md#clusters)). Some 6WA cars with a HUD need
 one more file: [docs/CLUSTER-GUIDANCE.md](CLUSTER-GUIDANCE.md#options) lists them.
 
 ## Retrofitted 6WB: no arrows
