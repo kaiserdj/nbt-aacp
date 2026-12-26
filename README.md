@@ -249,6 +249,7 @@ Hold <kbd>BACK</kbd> → press <kbd>OPTION</kbd> → **Settings**. The ones most
 | **The controller does nothing in CarPlay (NBT of 2012)** | One line in `boot.sh`: [how the owners did it](https://github.com/JayJay3071/nbt-android-auto/issues/203) |
 | **Nothing in Multimedia, and holding <kbd>BACK</kbd> does nothing** | It isn't running: [coding, restart, install again](docs/TROUBLESHOOTING.md#it-isnt-there-at-all) |
 | **No arrows in the cluster or the HUD** | Tick **Show directions in cluster / HUD** and start a route. Some 6WA cars [need one more file](docs/CLUSTER-GUIDANCE.md#options) |
+| **No arrows, and the 6WB is a retrofit** | It's the coding of the retrofit, not the plug-in. [Set these two values](docs/TROUBLESHOOTING.md#retrofitted-6wb-no-arrows) before you report it |
 
 <a name="installer-messages"></a>
 [![All problems and installer messages](https://img.shields.io/badge/All%20problems%20and%20installer%20messages-d07f00?style=for-the-badge)](docs/TROUBLESHOOTING.md)
@@ -265,6 +266,9 @@ Hold <kbd>BACK</kbd> → press <kbd>OPTION</kbd> → **Settings**. The ones most
 
 <a name="reporting-problems"></a>
 ## <img src="docs/images/icons/report.svg" width="28" align="top" alt=""> Reporting problems
+
+**Retrofitted 6WB without arrows?** Get the retrofit coded properly first: [two values, one in the head unit and one in the
+cluster](docs/TROUBLESHOOTING.md#retrofitted-6wb-no-arrows). Until then the big arrows can't show, whatever the plug-in sends.
 
 1. Click **Save diagnostic logs** in the installer, best before you switch the car off. After the head unit restarted by itself
    this matters most: the zip then also has what it kept of the restart.

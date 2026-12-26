@@ -7,6 +7,7 @@
 - [It isn't there at all](#it-isnt-there-at-all)
 - [Holding BACK does nothing](#holding-back-does-nothing)
 - [No turn arrows](#no-turn-arrows)
+- [Retrofitted 6WB: no arrows](#retrofitted-6wb-no-arrows)
 - [ConnectedDrive stopped working](#connecteddrive-stopped-working)
 - [Installer messages](#installer-messages)
 
@@ -67,6 +68,30 @@ Tick **Hold BACK button to open CarPlay / Android Auto** in
 Navigation > **Show directions in cluster / HUD** has to be ticked, and
 a route running. The plug-in finds out by itself whether the cluster is a 6WA or a 6WB. Some 6WA cars with a HUD need
 one more file: [docs/CLUSTER-GUIDANCE.md](CLUSTER-GUIDANCE.md#options) lists them.
+
+## Retrofitted 6WB: no arrows
+
+**The 6WB was put in later, and the phone's arrows don't show up, or only small ones.**
+
+That's the coding of the retrofit, not the plug-in. Plugging the cluster in isn't enough: until the head unit and the
+cluster are both coded for it, it only shows the older, smaller layout, and the part of the screen our arrows go to is
+switched off. Do this before you report it:
+
+1. Back up the coding of both units.
+2. Head unit: HU_NBT > 3000 > `KOMBI_AUFLOESUNG` to active.
+3. Cluster: KOMBI > 3000 > `NAVI_NBT_ENABLE` to "NBT display" (not `kein_nbt`).
+4. Did you make the files `cluster-6wa` or `hud-6wa-05`? Delete them over SSH:
+   `cd /var/opt/hmi/data/rw/NbtAndroidAutoRT && rm -f cluster-6wa hud-6wa-05`
+5. Restart the head unit and start a route.
+
+- **Always both values.** With only one of them set, BMW's own arrows can go away too.
+- **"But BMW's navigation shows its arrows"** doesn't mean the coding is right: it uses the smaller layout then.
+- **You don't code yourself?** Send these two values to whoever put the cluster in. It's part of the retrofit.
+- **You don't want it coded?** Make the empty file `cluster-6wa` in that folder with `touch` and restart. You get the small
+  arrow, the distance and the street, but no lanes.
+
+This fixed it in an F11 ([discussion 301](https://github.com/valinet/nbt-aacp/discussions/301)). Both values set, no files, and
+still no arrows? Then [report it](../README.md#reporting-problems), with the logs and both values.
 
 ## ConnectedDrive stopped working
 
