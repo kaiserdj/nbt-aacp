@@ -388,8 +388,8 @@ the offline TLS and protocol tests (simulated phone) in the VM.
 
 ## Testing the F15 / F11 colour windscreen HUD
 
-Some 6WA cars (an F15 and an F11 with the colour windscreen HUD, an F10 2012 in the cluster itself) draw from other MOST
-areas than the standard 6WA cluster (`docs/CLUSTER-GUIDANCE.md`). For a manual test, use `nbt_cluster --f15-hud --demo --seconds 20`
+6WA-full cars (an F15 and an F11 with the colour windscreen HUD, an F10 2012 in the cluster itself) draw from other MOST
+areas than the 6WA-extended cluster (`docs/CLUSTER-GUIDANCE.md`). For a manual test, use `nbt_cluster --f15-hud --demo --seconds 20`
 with the normal cluster process stopped. In the car the cluster is asked at the start and the layout
 chosen by its answer; `touch /var/opt/hmi/data/rw/NbtAndroidAutoRT/cluster-f15-hud` forces it: boot.sh then starts nbt_cluster with `--f15-hud` from the next
 reboot. 6WA / 6WB is still detected (or set with `cluster-6wa` / `cluster-6wb`); the layout is used on a 6WA only.
