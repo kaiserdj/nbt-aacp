@@ -29,7 +29,12 @@ int main() {
     using namespace mzin;
     check("welcome anim payload", hexEq(animPayload(kAnimWelcome), "909001"));
     check("pulse anim payload", hexEq(animPayload(kAnimPulse), "909002"));
+    check("mode red anim payload", hexEq(animPayload(kAnimModeRed), "909003"));
+    check("mode green anim payload", hexEq(animPayload(kAnimModeGreen), "909004"));
     check("call active anim payload", hexEq(animPayload(kAnimCallActive), "909010"));
+    check("voice assistant anim payload", hexEq(animPayload(kAnimVoice), "909013"));
+    check("nav orange arcs anim payload", hexEq(animPayload(kAnimNavArcs), "909015"));
+    check("volume overlay ON", hexEq(overlayPayload(kOverlayVolume, 0x02, true), "9091200201"));
     check("call ring overlay ON", hexEq(overlayPayload(kOverlayCallRing, 0x01, true), "9091680101"));
     check("call ring overlay OFF", hexEq(overlayPayload(kOverlayCallRing, 0x01, false), "9091680100"));
     check("nav overlay ON", hexEq(overlayPayload(kOverlayNav, 0x00, true), "90916b0001"));

@@ -3840,6 +3840,7 @@ long long g_zinNavOffMs = 0, g_zinNavLastAt = 0;
 int g_zinLastNavType = -1;
 std::string g_zinLastNavRoad;
 bool g_zinNavNearSent = false;
+bool g_zinVoiceWas = false;
 
 void sendZin(nbt::most::Client& most, uint16_t fkt, const std::vector<uint8_t>& d) {
     nbt::most::Msg m;
@@ -3947,11 +3948,23 @@ void listFile(bool open) {
     }
 }
 
+uint8_t basicListId(Kind k) {
+    switch (k) {
+        case kMedia: return kbasic::kIdMedia;
+        case kRecents:
+        case kFavs: return kbasic::kIdPhone;
+        case kRing: return kbasic::kIdVoice;
+        case kDial:
+        case kCall:
+        case kEnded: return kbasic::kIdContact;
+        default: return kbasic::kIdRadio;
+    }
+}
 // the whole list, under a new id, as the HMI: content (transmission type 1), position, info
 void show(nbt::most::Client& most, const char* why) {
     List& c = g_cur;
     c.id = newId();
-    if (g_basic) sendLine(most, kbasic::listLine(c.rows, c.focus, c.act));
+    if (g_basic) sendLine(most, kbasic::listLine(c.rows, c.focus, c.act, basicListId(c.kind)));
     else {
         send(most, kombi::kContent, kombi::content(c.id, c.rows), 1);
         send(most, kombi::kPosition, kombi::position(c.id, (unsigned)c.rows.size(), c.active, c.focus), 0);
@@ -3968,7 +3981,7 @@ void show(nbt::most::Client& most, const char* why) {
            c.active ? ", marked" : "");
 }
 void position(nbt::most::Client& most) {
-    if (g_basic) sendLine(most, kbasic::listLine(g_cur.rows, g_cur.focus, g_cur.act));
+    if (g_basic) sendLine(most, kbasic::listLine(g_cur.rows, g_cur.focus, g_cur.act, basicListId(g_cur.kind)));
     else send(most, kombi::kPosition, kombi::position(g_cur.id, (unsigned)g_cur.rows.size(), g_cur.active, g_cur.focus), 0);
     listFile(true);
 }
@@ -4431,8 +4444,14 @@ void step(nbt::most::Client& most) {
             printf("[ZIN] active call animation 0x%02X\n", mzin::kAnimCallActive);
         }
         g_zinLastCallSt = phoneMode ? g_call.st : 0;
+        const bool voiceNow = sessNow && access(kVoice, F_OK) == 0;
+        if (voiceNow && !g_zinVoiceWas) {
+            sendZin(most, mzin::kFktAnim, mzin::animPayload(mzin::kAnimVoice));
+            printf("[ZIN] voice assistant animation 0x%02X\n", mzin::kAnimVoice);
+        }
+        g_zinVoiceWas = voiceNow;
         if (g_zinNavOn && now >= g_zinNavOffMs) {
-            sendZin(most, mzin::kFktOverlay, mzin::overlayPayload(mzin::kOverlayNav, 0x00, false));
+            sendZin(most, mzin::kFktAnim, mzin::animPayload(mzin::kAnimOff));
             g_zinNavOn = false;
         }
     }
@@ -4450,12 +4469,12 @@ void step(nbt::most::Client& most) {
             }
             if (!g_zinNavNearSent && ns.distM > 0 && ns.distM <= 150 &&
                 (!g_zinNavLastAt || now - g_zinNavLastAt >= 20000)) {
-                sendZin(most, mzin::kFktOverlay, mzin::overlayPayload(mzin::kOverlayNav, 0x00, true));
+                sendZin(most, mzin::kFktAnim, mzin::animPayload(mzin::kAnimNavArcs));
                 g_zinNavNearSent = true;
                 g_zinNavOn = true;
                 g_zinNavOffMs = now + 4000;
                 g_zinNavLastAt = now;
-                printf("[ZIN] nav maneuver overlay ON (type=%d, dist=%lld)\n", ns.type, ns.distM);
+                printf("[ZIN] nav maneuver arcs 0x%02X ON (type=%d, dist=%lld)\n", mzin::kAnimNavArcs, ns.type, ns.distM);
             }
         } else if (!ns.active) {
             g_zinLastNavType = -1;

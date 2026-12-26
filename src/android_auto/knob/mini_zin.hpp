@@ -2,8 +2,9 @@
 // Copyright (C) 2026 Valentin Radu
 //
 // mini_zin.hpp - MINI F56 central LED ring (Zentralinstrument, MOST 2002 FBlock D1 instance 07).
-// Animation IDs verified against /opt/car/etc/zinanimation.dat (21 entries) and live MOST traces
-// on MINI Cooper F56 (2026-12-26). Pure C++98 header (no C++11 brace-init, QNX GCC 4.4.2 clean).
+// FktIDs verified on MINI Cooper F56 (2026-12-26): 00 3c 20 c2 50 -> 0xC20..0xC25.
+// Animation IDs & real colors verified frame-by-frame against /opt/car/etc/zinanimation.dat (21 entries)
+// and live MOST/video captures on MINI Cooper F56 (2026-12-26). Pure C++98 header (QNX GCC 4.4.2 clean).
 #pragma once
 #include <stdint.h>
 #include <string.h>
@@ -23,19 +24,29 @@ enum {
 };
 
 enum {
-    kAnimWelcome = 0x01,
-    kAnimPulse = 0x02,
-    kAnimModeGreen = 0x03,
-    kAnimModeSport = 0x04,
-    kAnimFlashGreenIn = 0x07,
-    kAnimFlashGreenOut = 0x08,
-    kAnimFlashOrangeIn = 0x09,
-    kAnimFlashOrangeOut = 0x0A,
-    kAnimCallActive = 0x10,
-    kAnimModeMid = 0x21,
+    kAnimWelcome = 0x01,       // warm white full-ring fill
+    kAnimPulse = 0x02,         // warm white soft side glow
+    kAnimModeRed = 0x03,       // red full ring (video-verified: 0x03 is RED)
+    kAnimModeGreen = 0x04,     // emerald green full ring (video-verified: 0x04 is GREEN)
+    kAnimOff = 0x05,           // fade out
+    kAnimFlashRedIn = 0x07,    // fast red flash in
+    kAnimFlashRedOut = 0x08,   // fast red flash out
+    kAnimFlashGreenIn = 0x09,  // fast green flash in
+    kAnimFlashGreenOut = 0x0A, // fast green flash out
+    kAnimCallActive = 0x10,    // electric blue full ring
+    kAnimOrange = 0x11,        // red-orange full ring
+    kAnimOrangeFade = 0x12,    // red-orange fade
+    kAnimVoice = 0x13,         // blue + violet/white top flash (voice assistant)
+    kAnimVoiceArc = 0x14,      // blue + white/violet top arc
+    kAnimNavArcs = 0x15,       // red-orange lower side arcs (discreet nav alert)
+    kAnimBlueArcs = 0x16,      // electric blue lower side arcs
+    kAnimGreenArcs = 0x17,     // emerald green lower side arcs
+    kAnimModeAmber = 0x21,     // bright amber/yellow full ring
+    kOverlayVolume = 0x20,     // sub 0x02 (triggered by HMI while 100F 20/00 C08 reports 0x00..0x64)
+    kOverlayGreenArcs = 0x64,  // sub 0x00
+    kOverlayBlueSweep = 0x67,  // sub 0x01
     kOverlayCallRing = 0x68,   // sub 0x01
-    kOverlayCallLeft = 0x67,
-    kOverlayNav = 0x6B         // sub 0x00
+    kOverlayNav = 0x6B         // sub 0x00 (subtle/invisible standalone without C20 state)
 };
 
 inline std::vector<uint8_t> animPayload(uint8_t animId) {
