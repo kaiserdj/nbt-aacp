@@ -5,6 +5,7 @@
 - [No music](#no-music)
 - [The controller does nothing (NBT of 2012)](#the-controller-does-nothing-nbt-of-2012)
 - [It isn't there at all](#it-isnt-there-at-all)
+- [Restarting the head unit](#restarting-the-head-unit)
 - [Holding BACK does nothing](#holding-back-does-nothing)
 - [No turn arrows](#no-turn-arrows)
 - [Retrofitted 6WB: no arrows](#retrofitted-6wb-no-arrows)
@@ -51,10 +52,24 @@ network. One line in the slot's `boot.sh` fixes it, again after every update:
 It isn't running at all:
 - REMOTE_HMI and TERMINAL_UI have to be active in the HU_NBT coding, or install again with **Install with SRM** ticked. Some
   units only showed it after 6NR was added to the vehicle order.
-- Restart the head unit after installing, and don't cut the 2-minute check short.
-- Installed with a USB stick? The error iDrive shows at the end is normal. If holding the power button changed nothing, lock the
-  car, keep the key away and wait about 10 minutes: the update goes in when the head unit starts again after that.
+- [Restart the head unit](#restarting-the-head-unit) after installing, and don't cut the 2-minute check short.
+- Installed with a USB stick? The error iDrive shows at the end is normal: the update goes in at the next real restart.
 - It stopped after a crash or a coding change? Run **Install / Update** again.
+
+## Restarting the head unit
+
+**A new version only goes in when the head unit really restarts.** Ignition off and on again isn't enough: it stays awake for a few
+minutes. Any one of these does it, but not while the box on the screen is counting down its 2 minutes:
+
+- **With the installer and an ENET cable**, no SSH or password needed. Ignition on, set **Method** to **SSH (head unit)**, leave the
+  password empty and click **Reboot head unit**. The log then says `the head unit accepted the reset`. If it says
+  `No gateway found`, check the cable and the ignition, and let the installer through the Windows firewall.
+- **Let the car go to sleep.** Lock it, keep the key well away and wait until the Start/Stop button and the light switch are dark.
+  Often that takes 3 to 10 minutes, give it 30 to be sure, or leave it overnight. Then turn the ignition on.
+- **In the car**, if the CarPlay / Android Auto screen already opens: **Settings** → **System** → **Reboot**.
+- **Hold the power button** for 30 to 60 seconds. Some cars don't react to it at all, then use one of the others.
+- **Last resort: the battery.** With the car asleep, take the cable off the battery's negative terminal for a few minutes. The clock
+  and some other settings may have to be set again afterwards. Nobody has reported needing this so far.
 
 ## Holding BACK does nothing
 

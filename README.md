@@ -197,9 +197,9 @@ slower. Setting it up, and what to do when it doesn't connect: **[docs/WIRELESS.
 3. Click **Write USB update**. The stick now holds `UPD12345.BIN`.
 4. In the car, plug it in and open <kbd>MENU</kbd> → **Settings** → **Software update**. iDrive then reports an error, such as
    "Operation currently not available": that's expected, the files are already on the head unit by then.
-5. **Take the stick out** and let the head unit restart. Lock the car, keep the key away from it and wait about 10 minutes, until
-   the head unit is asleep too. Then turn the ignition on. Holding the power button for 30 to 60 seconds is quicker, but in some
-   cars it doesn't restart anything.
+5. **Take the stick out and restart the head unit.** Lock the car, keep the key away from it and wait until the Start/Stop button
+   and the light switch are dark, 10 to 30 minutes to be sure. Then turn the ignition on. With an ENET cable it's quicker, and
+   that needs no SSH: [all ways to restart it](docs/TROUBLESHOOTING.md#restarting-the-head-unit).
 6. Go on with [After installing](#after-installing).
 
 ### Over the network cable (SSH)

@@ -419,7 +419,8 @@ Pin the NBT host key in `local/nbt_known_hosts` first. The NBT shell lacks many 
 - **No standalone EGL experiments** on the car; one crashed it. Never copy VM-only libraries to the car.
 - Write files as `.tmp`, compare, then rename. Do not blindly repeat a command whose result is unknown.
 - Test new things in RAM (`/fs/ram3/...`) first; it is gone after a restart.
-- If the head unit hangs: hold the power button for about 30 s to restart the iDrive.
+- If the head unit hangs: hold the power button for about 30 s to restart the iDrive. Not every car reacts to it:
+  [other ways](TROUBLESHOOTING.md#restarting-the-head-unit).
 
 ## Open topics
 
