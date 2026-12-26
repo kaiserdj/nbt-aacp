@@ -90,6 +90,26 @@ int main() {
     check("3002 E0/02 error", std::vector<uint8_t>(1, (uint8_t)answerFrom(0x3002, 0x02, 0x000, 0xF)), "00");
     check("3002 E0/00", std::vector<uint8_t>(1, (uint8_t)answerFrom(0x3002, 0x00, 0x000, 0xC)), "00");
     check("HMI", std::vector<uint8_t>(1, (uint8_t)answerFrom(0x2021, 0x02, 0x000, 0xC)), "00");
+    // Turn-by-turn navigation on BKombi (flags = 0x00, no checkmark, verified Unicode arrows)
+    check("nav right", navLine(navText(8, 0, 0, false, "200 m", 200, "Av", false)),
+          "02000100ffff00" "2192" "0020003200300030006d002000410076" "0000");
+    check("nav left no dist", navLine(navText(7, 0, 0, false, "", 0, "Sol", false)),
+          "02000100ffff00" "2190" "00200053006f006c" "0000");
+    check("nav cw roundabout exit 2", navLine(navText(32, 2, 0, false, "", 150, "", false)),
+          "02000100ffff00" "21bb00320020003100350030006d" "0000");
+    check("nav ccw roundabout exit 3", navLine(navText(34, 3, 0, false, "", 1500, "", false)),
+          "02000100ffff00" "21ba003300200031002e0035006b006d" "0000");
+    check("nav straight km round", navLine(navText(1, 0, 0, false, "", 12400, "", false)),
+          "02000100ffff00" "2191002000310032006b006d" "0000");
+    check("nav slight left", navLine(navText(5, 0, 0, false, "", 80, "", false)),
+          "02000100ffff00" "2196002000380030006d" "0000");
+    check("nav slight right", navLine(navText(6, 0, 0, false, "", 80, "", false)),
+          "02000100ffff00" "2197002000380030006d" "0000");
+    check("nav dest es", navLine(navText(39, 0, 0, false, "", 50, "", true)),
+          "02000100ffff00" "2193002000350030006d002000440065007300740069006e006f" "0000");
+    std::vector<uint8_t> nl = navLine(navText(8, 0, 0, false, "", 200, std::string(30, 'x'), false));
+    check("nav cut at 22: flags 00", std::vector<uint8_t>(1, nl[1]), "00");
+    check("nav cut at 22: size", std::vector<uint8_t>(1, (uint8_t)nl.size()), "35");   // 7 + 44 + 2 = 53 (0x35)
     printf("%d/%d passed\n", g_n - g_fail, g_n);
     return g_fail ? 1 : 0;
 }
