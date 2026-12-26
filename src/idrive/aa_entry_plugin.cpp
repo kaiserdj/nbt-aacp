@@ -1220,15 +1220,26 @@ public:
         if(menuMask&kForgetPageBit)usbRows(true,force);
         if(menuMask&kBtPageBit)btRows(force);
     }
+    // UTF-8 to Latin-1 for plain narrow updateModel strings (drModels, showStep, aboutModels, loggingModels); list cells use textCell (UTF-16).
+    static void utf8ToLatin1(const char* utf8,char* out,size_t size) {
+        size_t o=0;
+        for(const unsigned char* p=(const unsigned char*)utf8;*p&&o+1<size;){
+            unsigned c=*p++;
+            if(c>=0xC0){
+                const int more=c>=0xF0?3:c>=0xE0?2:1;
+                c&=more==1?0x1F:more==2?0x0F:0x07;
+                for(int i=0;i<more&&(*p&0xC0)==0x80;++i)c=c<<6|(*p++&0x3F);
+            }else if(c>=0x80)c='?';
+            out[o++]=(char)(c<256?c:'?');
+        }
+        out[o]=0;
+    }
     // a row with a value: its list of one row, the name and what is chosen, as two plain columns
     void rowTable(const char* name,const char* value,unsigned model) {
-        char n1[96],v1[96];
-        devices::latin1(name,n1,sizeof(n1));
-        devices::latin1(value,v1,sizeof(v1));
         bmw::Map<unsigned,bmw::Variant>* m=new bmw::Map<unsigned,bmw::Variant>[2];
         const unsigned row=0;
-        m[0][row].obj=textCell(n1);
-        m[1][row].obj=textCell(v1);
+        m[0][row].obj=textCell(name);
+        m[1][row].obj=textCell(value);
         bmw::DataTableBase t(m,2);
         app->updateModel(model,t);
     }
@@ -1248,12 +1259,9 @@ public:
         shownForwards=now;
         bmw::Map<unsigned,bmw::Variant>* m=new bmw::Map<unsigned,bmw::Variant>[3];
         for(unsigned r=0;r<(unsigned)kForwardCount;++r){
-            char t1[96],a1[128];
-            devices::latin1(estexts::forwardTitle((int)r,es),t1,sizeof(t1));
-            devices::latin1(estexts::forwardAbout((int)r,es),a1,sizeof(a1));
             m[0][r].obj=new PictureCell(now>>r&1?g_tickOn:g_tickOff);
-            m[1][r].obj=textCell(t1);
-            m[2][r].obj=textCell(a1);
+            m[1][r].obj=textCell(estexts::forwardTitle((int)r,es));
+            m[2][r].obj=textCell(estexts::forwardAbout((int)r,es));
         }
         bmw::DataTableBase t(m,3);
         app->updateModel(kForwardListModel,t);
@@ -1263,12 +1271,9 @@ public:
     void choiceTable(int c,const Choice& ch,int v,bool es) {
         bmw::Map<unsigned,bmw::Variant>* m=new bmw::Map<unsigned,bmw::Variant>[3];
         for(unsigned r=0;r<(unsigned)ch.n;++r){
-            char t1[96],a1[128];
-            devices::latin1(estexts::choiceTitle(c,(int)r,es),t1,sizeof(t1));
-            devices::latin1(estexts::choiceAbout(c,(int)r,es),a1,sizeof(a1));
             m[0][r].obj=new PictureCell((int)r==v?g_markOn:g_markOff);
-            m[1][r].obj=textCell(t1);
-            m[2][r].obj=textCell(a1);
+            m[1][r].obj=textCell(estexts::choiceTitle(c,(int)r,es));
+            m[2][r].obj=textCell(estexts::choiceAbout(c,(int)r,es));
         }
         bmw::DataTableBase t(m,3);
         app->updateModel(choiceListModel(ch),t);
@@ -1303,9 +1308,7 @@ public:
         const int n=devices::usbList(u,devices::kMaxUsb);
         unsigned h=2166136261u+(unsigned)n;
         for(int i=0;i<n;++i){
-            char label[160];
-            devices::usbLabel(u[i],label,sizeof(label),g_langSpanish!=0);
-            devices::latin1(label,text[i],sizeof(text[i]));
+            devices::usbLabel(u[i],text[i],sizeof(text[i]),g_langSpanish!=0);
             on[i]=forget?u[i].forget:u[i].on;
             h=rowSum(h,text[i],on[i]);
         }
@@ -1357,7 +1360,7 @@ public:
         for(int i=0;i<drpage::kLines;++i){
             if(!force&&!strcmp(line[i],shownDr[i]))continue;
             char l1[drpage::kWidth];
-            devices::latin1(line[i],l1,sizeof(l1));
+            utf8ToLatin1(line[i],l1,sizeof(l1));
             app->updateModel(kDrModel+i,l1);
             if(force||!line[i][0]!=!shownDr[i][0])app->setProperty(kDrLine+i,kPropVisible,line[i][0]?*yes:*no);
             strcpy(shownDr[i],line[i]);
@@ -1450,7 +1453,7 @@ public:
             return;
         }
         nbt_step_translate(step,es,tstep,sizeof(tstep));
-        devices::latin1(tstep,lstep,sizeof(lstep));
+        utf8ToLatin1(tstep,lstep,sizeof(lstep));
         // the words up to kStepWidth characters on the first line, the rest (cut at kStepWidth) on the second
         size_t len=strlen(lstep),cut=len;
         if(len>kStepWidth){
@@ -1505,7 +1508,7 @@ public:
         char line[96],l1[96];
         for(int i=0;i<2;++i){
             slotLine((char)('a'+i),g_slot,line,sizeof(line),g_langSpanish!=0);
-            devices::latin1(line,l1,sizeof(l1));
+            utf8ToLatin1(line,l1,sizeof(l1));
             app->updateModel(kAboutSlotModel[i],l1);
         }
         g_aboutSlot=slotOther(g_slot);
@@ -1529,7 +1532,7 @@ public:
         static bmw::Parcel* yes=new bmw::Parcel(true);
         static bmw::Parcel* no=new bmw::Parcel(false);
         for(int i=0;i<4;++i){
-            devices::latin1(line[i],l1,sizeof(l1));
+            utf8ToLatin1(line[i],l1,sizeof(l1));
             app->updateModel(kLogModel[i],l1);
             app->setProperty(kLogLine[i],kPropVisible,shown?*yes:*no);
         }
