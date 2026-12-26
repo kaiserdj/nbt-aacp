@@ -38,17 +38,21 @@ int main() {
     check("NBT TEST", line(0x02, 0x13, "NBT TEST"), "02130100ffff00004e00420054002000540045005300540000");
     check("clear", clear(), "00000000ffff000000");
     check("empty text", line(0x02, 0x10, ""), "02100100ffff000000");
-    // 30 characters, after the filter
+    // 25 characters (confirmed visible on MINI F56 BKombi), after the filter
     std::vector<uint8_t> l = line(0x02, 0x13, std::string(35, 'a'));
-    check("cut at 30: size", std::vector<uint8_t>(1, (uint8_t)l.size()), "45");   // 6 + 1 + 60 + 2 = 69
-    check("cut at 30: last", std::vector<uint8_t>(l.end() - 4, l.end()), "00610000");
+    check("cut at 25: size", std::vector<uint8_t>(1, (uint8_t)l.size()), "3b");   // 6 + 1 + 50 + 2 = 59
+    check("cut at 25: last", std::vector<uint8_t>(l.end() - 4, l.end()), "00610000");
     check("accent kept, emoji out", line(0x02, 0x10, "Caf\xc3\xa9 \xe2\x9d\xa4"), "02100100ffff00004300610066" "00e90000");
-    // arrow rows: words plus the arrow, the arrow not filtered
-    check("next", rowLine(0x02, 0x12, kombi::symbolRow(1, 2)),
+    // arrow rows: words plus the arrow, the arrow not filtered (explicit EN & ES)
+    check("next", rowLine(0x02, 0x12, kombi::symbolRow(1, 2), false),
           "02120100ffff00" "004e00650078007400200074007200610063006b0020203a" "0000");
-    check("prev", rowLine(0x02, 0x11, kombi::symbolRow(2, 1)),
+    check("prev", rowLine(0x02, 0x11, kombi::symbolRow(2, 1), false),
           "02110100ffff00" "2039" "0020" "0050" "0072" "0065" "0076" "0069" "006f" "0075" "0073" "0020" "0074" "0072"
           "0061" "0063" "006b" "0000");
+    check("next es", rowLine(0x02, 0x12, kombi::symbolRow(1, 2), true),
+          "02120100ffff00" "005300690067007500690065006e007400650020007000690073007400610020203a" "0000");
+    check("prev es", rowLine(0x02, 0x11, kombi::symbolRow(2, 1), true),
+          "02110100ffff00" "2039" "0020" "0050006900730074006100200061006e0074006500720069006f0072" "0000");
     check("text row = line", rowLine(0x02, 0x13, kombi::textRow("Song", true)), hex(line(0x02, 0x13, "Song")).c_str());
     // flags
     check("first", std::vector<uint8_t>(1, flags(3, 1, true)), "12");

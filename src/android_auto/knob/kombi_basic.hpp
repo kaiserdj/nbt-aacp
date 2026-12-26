@@ -13,15 +13,26 @@
 // Car 2026-12-23 (F30 BKOMBI): "02 13 01 00 ff ff" + "NBT TEST" from our own MOST device showed on the cluster; list ids
 // 01 and 03 did nothing. The HMI writes its own line at every roller turn; the last line sent stays.
 #pragma once
+#include <stdio.h>
+#include <string.h>
 #include "kombi_list.hpp"
 
 namespace kbasic {
 
-enum { kMaxChars = 30, kListId = 0x02, kDecideMs = 3000 };
+enum { kMaxChars = 25, kListId = 0x02, kDecideMs = 3000 };
 enum Fkt { kLine = 0xC04 };
 enum Kind { kWait, kSixWa, kBasic, kNone };
 // the arrows of the track list's words, written past the symbol filter (not car-tested; '>' / '<' if they show '?')
 const unsigned kArrowNext = 0x203A, kArrowPrev = 0x2039;
+
+inline bool isSpanish(const char* langFile = "/fs/ram3/nbt-aa-language") {
+    char buf[32];
+    FILE* f = langFile ? fopen(langFile, "r") : 0;
+    if (!f) return false;
+    const bool ok = fgets(buf, (int)sizeof(buf), f) != 0;
+    fclose(f);
+    return ok && buf[0] == 'e' && buf[1] == 's';
+}
 
 // focus 1-based
 inline uint8_t flags(unsigned rows, unsigned focus, bool selectable) {
@@ -50,18 +61,18 @@ inline std::vector<uint8_t> clear() {
 }
 
 // a row; the track list's symbol rows as words: sym 1 (its top row) next, sym 2 previous
-inline std::vector<uint8_t> rowLine(uint8_t id, uint8_t flags, const kombi::Row& r) {
+inline std::vector<uint8_t> rowLine(uint8_t id, uint8_t flags, const kombi::Row& r, bool es = isSpanish()) {
     if (!r.text.empty() || (r.sym != 1 && r.sym != 2)) return line(id, flags, r.text);
     std::vector<uint8_t> v;
     head(v, id, flags);
     if (r.sym == 1) {
-        kombi::putText(v, "Next track", kMaxChars);
+        kombi::putText(v, es ? "Siguiente pista" : "Next track", kMaxChars);
         kombi::put16(v, ' ');
         kombi::put16(v, kArrowNext);
     } else {
         kombi::put16(v, kArrowPrev);
         kombi::put16(v, ' ');
-        kombi::putText(v, "Previous track", kMaxChars);
+        kombi::putText(v, es ? "Pista anterior" : "Previous track", kMaxChars);
     }
     kombi::put16(v, 0);
     return v;

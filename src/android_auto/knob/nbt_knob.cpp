@@ -4017,6 +4017,9 @@ std::string shownTitle() { return (mediaState() == 3 ? "|| " : "") + nowTitle();
 // a track list can be shown: a session runs and its title comes (CarPlay always; Android Auto once the phone has sent
 // a title: before that, and with a phone that sends none, the roller keeps its keys)
 bool trackList() {
+    if (access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/wheel-direct-skip-off", F_OK) != 0 &&
+        (access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/wheel-direct-skip", F_OK) == 0 ||
+         access("/fs/ram3/nbt-aa-mfl-skip", F_OK) == 0)) return false;
     return sessionRunning() && (carPlaySession() || access("/fs/ram3/nbt-aa-nowplaying", F_OK) == 0);
 }
 // the track list: the cluster draws symbol 01 (top) as next, 02 (bottom) as previous (car 2026-12-03, user); 10 s
