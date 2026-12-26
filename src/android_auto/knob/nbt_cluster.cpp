@@ -806,7 +806,6 @@ void polyline(const carrow::Shape& s) {
     for (size_t i = 0; i < s.p.size(); ++i) p.push_back(P(s.p[i].x, s.p[i].y));
     polyline(p, s.type);
 }
-<<<<<<< HEAD
 // 0101 has no 82/00: the next addresses asked for their function list. The cluster's answer brings its address (onMsg)
 void askElsewhere() {
     for (uint16_t a = kKombiUsual; a <= kKombiUsual + 4; ++a)
