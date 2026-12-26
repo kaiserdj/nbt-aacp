@@ -3815,6 +3815,7 @@ long long g_zinNavOffMs = 0, g_zinNavLastAt = 0;
 int g_zinLastNavType = -1;
 std::string g_zinLastNavRoad;
 bool g_zinNavNearSent = false;
+bool g_zinVoiceWas = false;
 
 void sendZin(nbt::most::Client& most, uint16_t fkt, const std::vector<uint8_t>& d) {
     nbt::most::Msg m;
@@ -4312,8 +4313,14 @@ void step(nbt::most::Client& most) {
             printf("[ZIN] active call animation 0x%02X\n", mzin::kAnimCallActive);
         }
         g_zinLastCallSt = phoneMode ? g_call.st : 0;
+        const bool voiceNow = sessNow && access(kVoice, F_OK) == 0;
+        if (voiceNow && !g_zinVoiceWas) {
+            sendZin(most, mzin::kFktAnim, mzin::animPayload(mzin::kAnimVoice));
+            printf("[ZIN] voice assistant animation 0x%02X\n", mzin::kAnimVoice);
+        }
+        g_zinVoiceWas = voiceNow;
         if (g_zinNavOn && now >= g_zinNavOffMs) {
-            sendZin(most, mzin::kFktOverlay, mzin::overlayPayload(mzin::kOverlayNav, 0x00, false));
+            sendZin(most, mzin::kFktAnim, mzin::animPayload(mzin::kAnimOff));
             g_zinNavOn = false;
         }
         if (now - g_zinNavPollMs >= 500) {
@@ -4321,16 +4328,19 @@ void step(nbt::most::Client& most) {
             const bool navAllowed = sessNow && access(kZinNavOff, F_OK) != 0;
             const ZinNavSnap ns = navAllowed ? readZinNavSnap() : ZinNavSnap();
             if (navAllowed && ns.active) {
-                const bool newMan = (ns.type != g_zinLastNavType || ns.road != g_zinLastNavRoad);
-                const bool enteringNear = (!newMan && !g_zinNavNearSent && ns.distM >= 0 && ns.distM <= 150);
-                if (newMan) { g_zinLastNavType = ns.type; g_zinLastNavRoad = ns.road; g_zinNavNearSent = (ns.distM >= 0 && ns.distM <= 150); }
-                if (enteringNear) g_zinNavNearSent = true;
-                if ((newMan || enteringNear) && (!g_zinNavLastAt || now - g_zinNavLastAt >= 10000)) {
-                    sendZin(most, mzin::kFktOverlay, mzin::overlayPayload(mzin::kOverlayNav, 0x00, true));
+                if (ns.type != g_zinLastNavType || ns.road != g_zinLastNavRoad || ns.distM > 250) {
+                    g_zinLastNavType = ns.type;
+                    g_zinLastNavRoad = ns.road;
+                    g_zinNavNearSent = false;
+                }
+                if (!g_zinNavNearSent && ns.distM > 0 && ns.distM <= 150 &&
+                    (!g_zinNavLastAt || now - g_zinNavLastAt >= 20000)) {
+                    sendZin(most, mzin::kFktAnim, mzin::animPayload(mzin::kAnimNavArcs));
+                    g_zinNavNearSent = true;
                     g_zinNavOn = true;
                     g_zinNavOffMs = now + 4000;
                     g_zinNavLastAt = now;
-                    printf("[ZIN] nav maneuver overlay ON (type=%d, dist=%lld)\n", ns.type, ns.distM);
+                    printf("[ZIN] nav maneuver arcs 0x%02X ON (type=%d, dist=%lld)\n", mzin::kAnimNavArcs, ns.type, ns.distM);
                 }
             } else if (!ns.active) {
                 g_zinLastNavType = -1;
