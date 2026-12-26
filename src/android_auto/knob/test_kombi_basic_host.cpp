@@ -110,6 +110,19 @@ int main() {
     std::vector<uint8_t> nl = navLine(navText(8, 0, 0, false, "", 200, std::string(30, 'x'), false));
     check("nav cut at 22: flags 00", std::vector<uint8_t>(1, nl[1]), "00");
     check("nav cut at 22: size", std::vector<uint8_t>(1, (uint8_t)nl.size()), "35");   // 7 + 44 + 2 = 53 (0x35)
+    // unit suffix tests (1 m, 2/3 km, 4/5 mi, 6 ft, 7 yd; no double suffix when already present)
+    check("nav unit 1 m", navLine(navText(8, 0, 0, false, "80", 80, "", false, 1)),
+          "02000100ffff00" "2192002000380030006d" "0000");
+    check("nav unit 3 km", navLine(navText(8, 0, 0, false, "2,5", 2500, "", false, 3)),
+          "02000100ffff00" "219200200032002c0035006b006d" "0000");
+    check("nav unit 5 mi", navLine(navText(8, 0, 0, false, "2.0", 3200, "", false, 5)),
+          "02000100ffff00" "219200200032002e0030006d0069" "0000");
+    check("nav unit 6 ft", navLine(navText(8, 0, 0, false, "500", 150, "", false, 6)),
+          "02000100ffff00" "2192002000350030003000660074" "0000");
+    check("nav unit 7 yd", navLine(navText(8, 0, 0, false, "100", 90, "", false, 7)),
+          "02000100ffff00" "2192002000310030003000790064" "0000");
+    check("nav unit 1 no double m", navLine(navText(8, 0, 0, false, "200 m", 200, "", false, 1)),
+          "02000100ffff00" "21920020003200300030006d" "0000");
     printf("%d/%d passed\n", g_n - g_fail, g_n);
     return g_fail ? 1 : 0;
 }

@@ -137,12 +137,29 @@ inline std::string navArrow(int type, int exitNo, long long /*angle*/, bool /*ha
     }
 }
 
-inline std::string navDist(const std::string& distText, long long distM) {
+inline const char* unitSuffix(int unit) {
+    switch (unit) {
+        case 1: return "m";
+        case 2:
+        case 3: return "km";
+        case 4:
+        case 5: return "mi";
+        case 6: return "ft";
+        case 7: return "yd";
+        default: return "";
+    }
+}
+
+inline std::string navDist(const std::string& distText, long long distM, int unit = 0) {
     if (!distText.empty()) {
         std::string out;
         for (size_t i = 0; i < distText.size(); ++i)
             if (distText[i] != ' ' && distText[i] != '\t') out.push_back(distText[i]);
-        if (!out.empty()) return out;
+        if (!out.empty()) {
+            const char last = out[out.size() - 1];
+            if (last >= '0' && last <= '9') out += unitSuffix(unit);
+            return out;
+        }
     }
     char b[32];
     if (distM >= 10000) {
@@ -180,9 +197,9 @@ inline void putUtf8Raw(std::vector<uint8_t>& v, const std::string& utf8, size_t 
 
 inline std::string navText(int type, int exitNo, long long angle, bool hasAngle,
                            const std::string& distText, long long distM,
-                           const std::string& road, bool es) {
+                           const std::string& road, bool es, int unit = 0) {
     std::string out = navArrow(type, exitNo, angle, hasAngle);
-    const std::string d = navDist(distText, distM);
+    const std::string d = navDist(distText, distM, unit);
     if (!d.empty()) {
         out.push_back(' ');
         out += d;
