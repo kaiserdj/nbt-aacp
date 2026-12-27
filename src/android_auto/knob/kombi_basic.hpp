@@ -23,7 +23,7 @@ enum { kMaxChars = 25, kNavMaxChars = 22, kListId = 0x02, kDecideMs = 3000 };
 // MINI F56 BKombi video-verified list_id icons/colors (2026-12-26, 3002 E0/02 C04; 0x0C..0x0F ignored):
 enum ListId {
     kIdRadio = 0x02,    // red-orange radio box (0x01/0x02/0x05)
-    kIdMedia = 0x03,    // red-orange media play <|> icon (0x03/0x04/0x06/0x07)
+    kIdMedia = 0x04,    // red-orange media play <|> icon (0x04 works on both BMW F30 and MINI F56 BKombi)
     kIdPhone = 0x08,    // cyan phone bubble (0x08/0x09)
     kIdVoice = 0x0A,    // cyan speaking person + rounded blue speech-bubble frame
     kIdContact = 0x0B   // cyan contact silhouette + rounded blue speech-bubble frame
