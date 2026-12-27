@@ -65,6 +65,22 @@ seen in a car, "host" that it was only tested on a PC or in the emulator.
 
 ### Phone and Wi-Fi
 
+- **Android Auto gets the car's speed, gear and parking brake.** The phone always asked for them and got nothing. The speed is
+  the wheels' from the MOST bus, else iDrive's own; the gear is iDrive's (a manual gearbox gives none). Whether an NBT says the
+  wheels' speed and the parking brake on the bus is still to be seen; the log tells. `aa-car-sensors-off` in the package
+  folder switches all three off (from NBT-AAD, Tom Pryor): host.
+- **Calls with Android Auto: the phone is told the car's Bluetooth address,** so it connects its hands-free link and the call
+  plays in the car, not on the phone. The phone has to be paired with the car. `aa-calls-off` switches it off (from
+  NBT-AAD): host.
+- **Android Auto over Wi-Fi: the phone is also connected as the car's telephone.** After a restart of the NBT a Galaxy S24
+  sometimes connected for its audio only, and a call then played on the phone. 10 s into the session the car is asked
+  whether a phone is its telephone; if none is, the session's own phone is connected, five tries 15 s apart. Not during a
+  call or another Bluetooth request, and a phone that is the telephone already stays. `aa-calls-off` switches this off
+  too: host.
+- **Android Auto over Wi-Fi with "Use the car's GPS": a phone that is gone is noticed** after 15 s. The position sent every
+  second started the wait again each time, so its last picture stayed (from NBT-AAD, Tom Pryor): host.
+- Android Auto: leftovers of an unfinished message no longer get into the next one, and messages over 16 KB go out in parts
+  (from NBT-AAD, Pawel Stryjewski): host.
 - **The picture no longer freezes for good when the phone drops off the cable and comes back.** In a car without a Wi-Fi stick
   and with a phone ticked for wireless, the car's own Wi-Fi module is started 10 s after the cable phone is gone. When the
   phone came back within the 7 s that takes, we killed BMW's tool halfway, and the head unit's network program crashed

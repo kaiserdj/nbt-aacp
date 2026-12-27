@@ -1370,6 +1370,18 @@ static int aa_phone_age(void)
     return (int)(now - st.st_mtime);
 }
 
+/* NBT_AA_WIRELESS_SESSION: whose phone, whole or not at all */
+static void wireless_session_file(const char* addr)
+{
+    FILE* f = fopen(NBT_AA_WIRELESS_SESSION ".tmp", "w");
+    int ok;
+    if (!f)
+        return;
+    ok = fprintf(f, "%s\n", addr) > 0;
+    if (fclose(f) || !ok || rename(NBT_AA_WIRELESS_SESSION ".tmp", NBT_AA_WIRELESS_SESSION))
+        unlink(NBT_AA_WIRELESS_SESSION ".tmp");
+}
+
 static long long g_wifi_next;   /* nbt_wifi may be started (again) from then on; 0 = not started yet */
 
 static void nbt_wifi_up(Child* wifi)
@@ -1529,6 +1541,57 @@ static int local_source(int type)
 
 /* ---- main ------------------------------------------------------------------------------------------------------------ */
 
+/* The car's Bluetooth address for the phone's service discovery (NBT_BT_ADDR for the core, AA:BB:CC:DD:EE:FF): with it
+ * the phone connects its hands-free link to the car, so a call plays there and not on the phone. From the file where
+ * BMW's Bluetooth keeps it: the first 12 hex digits in a row, with or without separators. NBT_BT_ADDR set from outside
+ * stays; NBT_AA_CALLS=0 (package file aa-calls-off) leaves the address out, as before. Never logged. */
+static void calls_address(void)
+{
+    static const char* const files[] = {"/var/opt/conn/bdaddr.txt", "/fs/sda1/opt/conn/bdaddr.txt"};
+    const char* on = getenv("NBT_AA_CALLS");
+    unsigned i;
+    if (on && !strcmp(on, "0")) {
+        unsetenv("NBT_BT_ADDR");
+        printf("[native] calls: the car's Bluetooth is not offered to the phone (aa-calls-off)\n");
+        return;
+    }
+    if (getenv("NBT_BT_ADDR"))
+        return;
+    for (i = 0; i < sizeof(files) / sizeof(files[0]); ++i) {
+        char t[256], a[18];
+        size_t n, k;
+        unsigned digits = 0, at = 0;
+        FILE* f = fopen(files[i], "r");
+        if (!f)
+            continue;
+        n = fread(t, 1, sizeof(t) - 1, f);
+        fclose(f);
+        t[n] = 0;
+        for (k = 0; k <= n && digits < 13; ++k) {
+            const char c = t[k];
+            if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+                if (digits < 12) {
+                    if (digits && digits % 2 == 0)
+                        a[at++] = ':';
+                    a[at++] = c >= 'a' ? (char)(c - 32) : c;
+                }
+                ++digits;
+            } else if (digits == 12) {
+                break;
+            } else if (c != ':' && c != '-') {
+                digits = at = 0;
+            }
+        }
+        if (digits != 12)
+            continue;
+        a[at] = 0;
+        setenv("NBT_BT_ADDR", a, 1);
+        printf("[native] calls: the car's Bluetooth is offered to the phone\n");
+        return;
+    }
+    printf("[native] calls: the car's Bluetooth address was not found, a call may stay on the phone\n");
+}
+
 int main(int argc, char** argv)
 {
     Child lease = {0, 0, 0};   /* accessory_window: keeps the stock USB stack from claiming the phone */
@@ -1648,6 +1711,7 @@ int main(int argc, char** argv)
     setenv("NBT_AA_PAD", "8192", 0);
     setenv("NBT_CAR_YEAR", "2014", 1);
     setenv("NBT_HU_MODEL", "HU_NBT", 1);
+    calls_address();
     g_side_env = side_word(getenv("NBT_DRIVE_SIDE"));
     drive_side();
     snprintf(g_dpi_env, sizeof(g_dpi_env), "%s", getenv("NBT_VID_DPI") ? getenv("NBT_VID_DPI") : "");
@@ -1865,6 +1929,7 @@ int main(int argc, char** argv)
                WIFI_STICK_PRODUCT2, WIFI_STICK_T3U_NANO);
     unlink(WIFI_SOCKET);
     unlink(NBT_AA_PHONE);
+    unlink(NBT_AA_WIRELESS_SESSION);
 
     /* ---- processes that run for the whole service life ---- */
     if (live) {
@@ -1979,11 +2044,13 @@ int main(int argc, char** argv)
         if (g_local_wifi && local_source(type)) {
             const int onboard = g_onboard;
             const int wifi_aa = access(NBT_AA_PHONE, F_OK) == 0;   /* else nbt_carplay, which waits */
+            int came = 1;   /* the Android phone is connected and nbt_knob knows (NBT_AA_WIRELESS_SESSION) */
             int aa_came = 0, waited = 0;   /* waited: nbt_carplay has said that it waits */
             sess_bt[0] = '\0';
             if (wifi_aa) {   /* whose phone (nbt_btlink): before oneplus_native removes the file */
                 FILE* pf = fopen(NBT_AA_PHONE, "r");
                 char first[8];
+                came = 0;
                 if (pf) {
                     if (!fgets(first, sizeof(first), pf) || !fgets(sess_bt, sizeof(sess_bt), pf))
                         sess_bt[0] = '\0';
@@ -2027,6 +2094,13 @@ int main(int argc, char** argv)
                 next_poll = ms() + 2000;
                 while (!stopping && alive(&capture) && alive(&ndec)) {
                     usleep(200000);
+                    if (!came && access(NBT_AA_PHONE, F_OK) != 0) {   /* oneplus_native removed it: the phone came */
+                        came = 1;
+                        if (sess_bt[0])
+                            wireless_session_file(sess_bt);
+                        else
+                            printf("[native] local wireless AA: the phone's Bluetooth address is not known\n");
+                    }
                     if (sess_bt[0] && !nbt_bt_on(NBT_BT_DIR, sess_bt)) {
                         printf("[native] the phone was unticked for wireless: session %u ended\n", session);
                         break;
@@ -2050,6 +2124,7 @@ int main(int argc, char** argv)
                     }
                     keep_reported(session);
                 }
+                unlink(NBT_AA_WIRELESS_SESSION);
                 report("draining", session);
                 end(&capture);
                 unlink(NBT_AA_PHONE);
