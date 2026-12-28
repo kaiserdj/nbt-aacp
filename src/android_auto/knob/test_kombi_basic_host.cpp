@@ -128,6 +128,15 @@ int main() {
           "02000100ffff00" "2192002000310030003000790064" "0000");
     check("nav unit 1 no double m", navLine(navText(8, 0, 0, false, "200 m", 200, "", false, 1)),
           "02000100ffff00" "21920020003200300030006d" "0000");
+    // zero distance with no GPS fix should omit "0m" / "0,0km", while non-zero distText still displays
+    check("nav zero dist -1m omit", navLine(navText(0, 0, 0, false, "0", -1, "Sigue", true, 1)),
+          "02000100ffff00" "2191002000530069006700750065" "0000");
+    check("nav zero dist 0 m dest", navLine(navText(39, 0, 0, false, "0 m", 0, "", true, 1)),
+          "02000100ffff00" "2193002000440065007300740069006e006f" "0000");
+    check("nav zero dist 0,0 km", navLine(navText(1, 0, 0, false, "0,0", -1, "Via", true, 3)),
+          "02000100ffff00" "21910020005600690061" "0000");
+    check("nav nonzero distText kept with -1m", navLine(navText(8, 0, 0, false, "200", -1, "Av", false, 1)),
+          "02000100ffff00" "21920020003200300030006d002000410076" "0000");
     printf("%d/%d passed\n", g_n - g_fail, g_n);
     return g_fail ? 1 : 0;
 }

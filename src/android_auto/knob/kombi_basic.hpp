@@ -158,12 +158,25 @@ inline const char* unitSuffix(int unit) {
     }
 }
 
+inline bool isZeroDistText(const std::string& s) {
+    bool sawDigit = false;
+    for (size_t i = 0; i < s.size(); ++i) {
+        const char c = s[i];
+        if (c == '0') sawDigit = true;
+        else if (c >= '1' && c <= '9') return false;
+        else if (c != '.' && c != ',' && c != 'm' && c != 'k' && c != 'f' && c != 't' && c != 'y' && c != 'd' && c != 'i')
+            return false;
+    }
+    return sawDigit;
+}
+
 inline std::string navDist(const std::string& distText, long long distM, int unit = 0) {
     if (!distText.empty()) {
         std::string out;
         for (size_t i = 0; i < distText.size(); ++i)
             if (distText[i] != ' ' && distText[i] != '\t') out.push_back(distText[i]);
         if (!out.empty()) {
+            if (distM <= 0 && isZeroDistText(out)) return "";
             const char last = out[out.size() - 1];
             if (last >= '0' && last <= '9') out += unitSuffix(unit);
             return out;

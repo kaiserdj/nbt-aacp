@@ -4183,6 +4183,10 @@ void act(nbt::most::Client& most, const std::string& a) {
 void onTurn(nbt::most::Client& most, int dir) {
     if (g_cur.kind == kMedia && directSkip()) {
         mediaKey(dir > 0 ? g_wheelDown : g_wheelUp, dir > 0 ? "WHEEL_DOWN" : "WHEEL_UP");
+        if (g_basic && trackList()) {
+            mediaTitleOnly();
+            show(most, "direct-skip");
+        }
         extend();
         if (g_basic) g_cur.againAt = nowMs() + kAgainMs;
         return;
