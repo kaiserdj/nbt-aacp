@@ -4379,7 +4379,8 @@ void step(nbt::most::Client& most) {
                 const bool shouldShow = alwaysOn || nearTurn || now < g_navShowUntilMs;
                 if (shouldShow) {
                     const std::string nt = kbasic::navText(ns.type, ns.exitNo, ns.angle, ns.hasAngle,
-                                                           ns.distText, ns.distM, ns.road, kbasic::isSpanish(), ns.unit);
+                                                           ns.distText, ns.distM, ns.road, kbasic::isSpanish(), ns.unit,
+                                                           kbasic::hasUnicodeArrows());
                     if (nt != g_navLastText || !g_navShowing || now - g_navSentMs >= 12000) {
                         sendLine(most, kbasic::navLine(nt));
                         if (nt != g_navLastText || !g_navShowing)

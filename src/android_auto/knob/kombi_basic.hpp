@@ -15,6 +15,7 @@
 #pragma once
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 #include "kombi_list.hpp"
 
 namespace kbasic {
@@ -114,10 +115,41 @@ inline Kind decide(bool kombiAnswered, bool basicAnswered, long long waitedMs) {
     return basicAnswered ? kBasic : kNone;
 }
 
+// MINI F56 BKombi supports the 8 Unicode arrows verified 2026-12-26; BMW F30 BKombi renders them as '?'
+// while ASCII and chevrons (U+2039 / U+203A) work (PR #251). Detect MINI via /mnt/data/iba.mini.
+inline bool hasUnicodeArrows(const char* miniFile = "/mnt/data/iba.mini") {
+    return miniFile && access(miniFile, F_OK) == 0;
+}
+
 // --- Turn-by-turn navigation on BKombi (3002 E0/02 C04, flags = 0x00 -> no checkmark) ---
 // Uses only the 8 Unicode arrows verified on MINI F56 BKombi (2026-12-26):
 //   U+2191 ↑  U+2193 ↓  U+2190 ←  U+2192 →  U+2197 ↗  U+2196 ↖  U+21BB ↻  U+21BA ↺
-inline std::string navArrow(int type, int exitNo, long long /*angle*/, bool /*hasAngle*/) {
+// When unicodeArrows is false (BMW F30 BKombi), falls back to ASCII / verified chevrons (‹ / ›).
+inline std::string navArrow(int type, int exitNo, long long /*angle*/, bool /*hasAngle*/, bool unicodeArrows = true) {
+    if (!unicodeArrows) {
+        switch (type) {
+            case 32: case 33: case 43: case 44:
+            case 34: case 35: case 45: case 46: {   // roundabout
+                std::string s = "R";
+                if (exitNo >= 1 && exitNo <= 9) s.push_back((char)('0' + exitNo));
+                return s;
+            }
+            case 3: case 5: case 13: case 21: case 23: case 25: case 27:
+                return "\xe2\x80\xb9";              // ‹ slight / keep / exit left
+            case 4: case 6: case 14: case 22: case 24: case 26: case 28:
+                return "\xe2\x80\xba";              // › slight / keep / exit right
+            case 7: case 9: case 15: case 17:
+                return "<";                         // turn / sharp left
+            case 8: case 10: case 16: case 18:
+                return ">";                         // turn / sharp right
+            case 11: case 12: case 19: case 20:
+                return "U";                         // U-turn
+            case 39: case 40: case 41: case 42:
+                return "v";                         // destination
+            default:
+                return "^";                         // straight / depart
+        }
+    }
     switch (type) {
         case 32: case 33: case 43: case 44: {   // clockwise roundabout
             std::string s = "\xe2\x86\xbb";     // ↻
@@ -218,8 +250,8 @@ inline void putUtf8Raw(std::vector<uint8_t>& v, const std::string& utf8, size_t 
 
 inline std::string navText(int type, int exitNo, long long angle, bool hasAngle,
                            const std::string& distText, long long distM,
-                           const std::string& road, bool es, int unit = 0) {
-    std::string out = navArrow(type, exitNo, angle, hasAngle);
+                           const std::string& road, bool es, int unit = 0, bool unicodeArrows = true) {
+    std::string out = navArrow(type, exitNo, angle, hasAngle, unicodeArrows);
     const std::string d = navDist(distText, distM, unit);
     if (!d.empty()) {
         out.push_back(' ');

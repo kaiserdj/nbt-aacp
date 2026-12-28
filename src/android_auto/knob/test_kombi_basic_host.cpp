@@ -137,6 +137,23 @@ int main() {
           "02000100ffff00" "21910020005600690061" "0000");
     check("nav nonzero distText kept with -1m", navLine(navText(8, 0, 0, false, "200", -1, "Av", false, 1)),
           "02000100ffff00" "21920020003200300030006d002000410076" "0000");
+    // BMW F30 BKombi fallback (unicodeArrows = false): ASCII and verified chevrons (‹ / ›)
+    check("f30 right", navLine(navText(8, 0, 0, false, "200 m", 200, "Av", false, 1, false)),
+          "02000100ffff00" "003e0020003200300030006d002000410076" "0000");
+    check("f30 left", navLine(navText(7, 0, 0, false, "", 0, "Sol", false, 0, false)),
+          "02000100ffff00" "003c00200053006f006c" "0000");
+    check("f30 slight left", navLine(navText(5, 0, 0, false, "", 80, "", false, 0, false)),
+          "02000100ffff00" "2039002000380030006d" "0000");
+    check("f30 slight right", navLine(navText(6, 0, 0, false, "", 80, "", false, 0, false)),
+          "02000100ffff00" "203a002000380030006d" "0000");
+    check("f30 roundabout exit 2", navLine(navText(32, 2, 0, false, "", 150, "", false, 0, false)),
+          "02000100ffff00" "005200320020003100350030006d" "0000");
+    check("f30 u-turn", navLine(navText(11, 0, 0, false, "", 50, "", false, 0, false)),
+          "02000100ffff00" "0055002000350030006d" "0000");
+    check("f30 dest", navLine(navText(39, 0, 0, false, "", 50, "", false, 0, false)),
+          "02000100ffff00" "0076002000350030006d002000440065007300740069006e006100740069006f006e" "0000");
+    check("f30 straight", navLine(navText(1, 0, 0, false, "", 100, "", false, 0, false)),
+          "02000100ffff00" "005e0020003100300030006d" "0000");
     printf("%d/%d passed\n", g_n - g_fail, g_n);
     return g_fail ? 1 : 0;
 }
