@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "kombi_list.hpp"
+#include "kombi_i18n.hpp"
 
 namespace kbasic {
 
@@ -69,21 +70,26 @@ inline std::vector<uint8_t> clear() {
 }
 
 // a row; the track list's symbol rows as words: sym 1 (its top row) next, sym 2 previous
-inline std::vector<uint8_t> rowLine(uint8_t id, uint8_t flags, const kombi::Row& r, bool es = isSpanish()) {
+inline std::vector<uint8_t> rowLineLang(uint8_t id, uint8_t flags, const kombi::Row& r, ki18n::Lang lang) {
     if (!r.text.empty() || (r.sym != 1 && r.sym != 2)) return line(id, flags, r.text);
+    const ki18n::Strings& tr = ki18n::strings(lang);
     std::vector<uint8_t> v;
     head(v, id, flags);
     if (r.sym == 1) {
-        kombi::putText(v, es ? "Siguiente pista" : "Next track", kMaxChars);
+        kombi::putText(v, tr.nextTrack, kMaxChars);
         kombi::put16(v, ' ');
         kombi::put16(v, kArrowNext);
     } else {
         kombi::put16(v, kArrowPrev);
         kombi::put16(v, ' ');
-        kombi::putText(v, es ? "Pista anterior" : "Previous track", kMaxChars);
+        kombi::putText(v, tr.prevTrack, kMaxChars);
     }
     kombi::put16(v, 0);
     return v;
+}
+
+inline std::vector<uint8_t> rowLine(uint8_t id, uint8_t flags, const kombi::Row& r, bool es = isSpanish()) {
+    return rowLineLang(id, flags, r, es ? ki18n::kEs : ki18n::kEn);
 }
 
 // the list's line: its focused row (1-based; 0 the first, past the end the last), selectable when it has an action;
@@ -94,7 +100,7 @@ inline std::vector<uint8_t> listLine(const std::vector<kombi::Row>& rows, unsign
     const unsigned n = (unsigned)rows.size();
     const unsigned f = focus < 1 ? 1 : focus > n ? n : focus;
     const bool selectable = f - 1 < act.size() && !act[f - 1].empty();
-    return rowLine(listId, flags(n, f, selectable), rows[f - 1]);
+    return rowLineLang(listId, flags(n, f, selectable), rows[f - 1], ki18n::currentLang());
 }
 
 // a FBlock E0 message as an answer: kFromSix any from 0101 (an error too, and the trip poll's answers: a cluster is
@@ -158,12 +164,25 @@ inline const char* unitSuffix(int unit) {
     }
 }
 
+inline bool isZeroDistText(const std::string& s) {
+    bool sawDigit = false;
+    for (size_t i = 0; i < s.size(); ++i) {
+        const char c = s[i];
+        if (c == '0') sawDigit = true;
+        else if (c >= '1' && c <= '9') return false;
+        else if (c != '.' && c != ',' && c != 'm' && c != 'k' && c != 'f' && c != 't' && c != 'y' && c != 'd' && c != 'i')
+            return false;
+    }
+    return sawDigit;
+}
+
 inline std::string navDist(const std::string& distText, long long distM, int unit = 0) {
     if (!distText.empty()) {
         std::string out;
         for (size_t i = 0; i < distText.size(); ++i)
             if (distText[i] != ' ' && distText[i] != '\t') out.push_back(distText[i]);
         if (!out.empty()) {
+            if (distM <= 0 && isZeroDistText(out)) return "";
             const char last = out[out.size() - 1];
             if (last >= '0' && last <= '9') out += unitSuffix(unit);
             return out;
@@ -203,9 +222,9 @@ inline void putUtf8Raw(std::vector<uint8_t>& v, const std::string& utf8, size_t 
     }
 }
 
-inline std::string navText(int type, int exitNo, long long angle, bool hasAngle,
-                           const std::string& distText, long long distM,
-                           const std::string& road, bool es, int unit = 0) {
+inline std::string navTextLang(int type, int exitNo, long long angle, bool hasAngle,
+                               const std::string& distText, long long distM,
+                               const std::string& road, ki18n::Lang lang, int unit = 0) {
     std::string out = navArrow(type, exitNo, angle, hasAngle);
     const std::string d = navDist(distText, distM, unit);
     if (!d.empty()) {
@@ -214,12 +233,18 @@ inline std::string navText(int type, int exitNo, long long angle, bool hasAngle,
     }
     std::string r = road;
     if (r.empty() && (type == 39 || type == 40 || type == 41 || type == 42))
-        r = es ? "Destino" : "Destination";
+        r = ki18n::strings(lang).destination;
     if (!r.empty()) {
         out.push_back(' ');
         out += r;
     }
     return out;
+}
+
+inline std::string navText(int type, int exitNo, long long angle, bool hasAngle,
+                           const std::string& distText, long long distM,
+                           const std::string& road, bool es, int unit = 0) {
+    return navTextLang(type, exitNo, angle, hasAngle, distText, distM, road, es ? ki18n::kEs : ki18n::kEn, unit);
 }
 
 // Encodes a navigation turn line with flags = 0x00 (no checkmark), keeping arrow codepoints intact past symbol filter.

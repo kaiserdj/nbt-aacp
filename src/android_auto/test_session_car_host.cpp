@@ -80,6 +80,7 @@ int main() {
     const Bytes three = hex("08 01 12 0c 0a 02 08 01 0a 02 08 0a 0a 02 08 0d");
     check("car GPS, nothing known: three sensors", sdr.d[1] == 6 && has(sdr.d, three));
     check("no address: no Bluetooth channel", !has(sdr.d, hex("08 0f 32")));
+    check("no Wi-Fi config: no channel 17", !has(sdr.d, hex("08 11 72")));
     put(fd, 1, 0x0b, hex("80 01 08 08"));
     check("gear started: acknowledged", frame(fd, f) && is(f, 1, "80 02 08 00"));
     check("nothing known: no event", !frame(fd, f, 200));
@@ -144,11 +145,29 @@ int main() {
     s.stop();
     close(fd);
 
-    // the next session: the values stay, the starts do not; with the Bluetooth address
+    // the next session: the values stay, the starts do not; with the Bluetooth address and Wi-Fi projection
     setenv("NBT_BT_ADDR", "AA:BB:CC:DD:EE:FF", 1);
+    setenv("NBT_WIFI_BSSID", "A8:29:DC:A5:69:FF", 1);
+    setenv("NBT_WIFI_SSID", "MINI 16354", 1);
+    setenv("NBT_WIFI_PSK", "secretpass123", 1);
     fd = begin(s, sdr);
     check("known now: six sensors", has(sdr.d, hex("08 01 12 18 0a 02 08 01 0a 02 08 03 0a 02 08 07 0a 02 08 08 0a 02 08 0a 0a 02 08 0d")));
     check("the Bluetooth channel", has(sdr.d, hex("08 0f 32 13 0a 11 41 41 3a 42 42")));
+    check("the Wi-Fi projection channel", has(sdr.d, hex("08 11 72 13 0a 11 41 38 3a 32 39 3a 44 43 3a 41 35 3a 36 39 3a 46 46")));
+    put(fd, 17, 0x0b, hex("00 07 08 00"));
+    check("ch 17 open request answered", frame(fd, f) && is(f, 17, "00 08 08 00"));
+    put(fd, 17, 0x0b, hex("80 01"));
+    {
+        Bytes want = hex("80 02 0a 0d");
+        const char* psk = "secretpass123";
+        want.insert(want.end(), psk, psk + 13);
+        want.push_back(0x10); want.push_back(0x05);
+        want.push_back(0x1a); want.push_back(0x0a);
+        const char* ssid = "MINI 16354";
+        want.insert(want.end(), ssid, ssid + 10);
+        want.push_back(0x28); want.push_back(0x00);
+        check("ch 17 wifi credentials response", frame(fd, f) && f.ch == 17 && f.flags == 0x0b && f.d == want);
+    }
     s.postCarGear(nbt::AASession::kGearPark);
     check("not started in this session", !frame(fd, f, 200));
     put(fd, 15, 0x0b, hex("80 01 0a 01 41 10 02"));

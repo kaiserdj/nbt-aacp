@@ -2711,8 +2711,8 @@ int main(int argc, char** argv) {
                     const std::vector<Lane> lanes = parseLanes(n.lanes);
                     if (!lanes.empty()) {
                         printf("[cluster] lanes %s\n", n.lanes.c_str());
-                        { OneTerminal cluster(false); gvLanes(g_gv[0], lanes); }
-                        if (g_hudDev) { OneTerminal hud(true); gvLanes(g_gv[1], lanes); }
+                        { OneTerminal cluster(false); gvLanes(g_gv[0], lanes); visible(kLanes, true); }
+                        if (g_hudDev) { OneTerminal hud(true); gvLanes(g_gv[1], lanes); visible(kLanes, true); }
                     }
                     else clearInst(kLanes);
                     drawnLanes = n.lanes;

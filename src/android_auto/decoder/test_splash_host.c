@@ -58,6 +58,8 @@ int main(int argc, char** argv)
     check("wifi ssid ES", strcmp(buf, "Inalámbrico: Wi-Fi \"MINI-12345\" listo") == 0);
     nbt_step_translate("Android Auto: TLS handshake", 1, buf, sizeof(buf));
     check("aa tls ES", strcmp(buf, "Android Auto: enlace seguro TLS") == 0);
+    nbt_step_translate("USB found: enable in Settings > Connections > Wired", 1, buf, sizeof(buf));
+    check("usb not enabled ES", strcmp(buf, "USB detectado: actívalo en Ajustes > Conexiones > Cable") == 0);
     nbt_step_translate("CarPlay: waiting for the picture", 0, buf, sizeof(buf));
     check("english passthrough", strcmp(buf, "CarPlay: waiting for the picture") == 0);
 

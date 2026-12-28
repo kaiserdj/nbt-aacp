@@ -76,6 +76,13 @@ static const char* const kBmwAbout[] = {
     "Pulsa el botón programable 8",
     "La sesión permanece en pantalla"
 };
+static const char* const kNightDimShown[] = {"Desactivada", "Suave", "Media", "Fuerte"};
+static const char* const kNightDimAbout[] = {
+    "No aten\xc3\xba""a la imagen con las luces encendidas",
+    "Aten\xc3\xba""a ligeramente la imagen con las luces encendidas",
+    "Aten\xc3\xba""a moderadamente la imagen con las luces encendidas",
+    "Aten\xc3\xba""a notablemente la imagen con las luces encendidas"
+};
 
 static const ChoiceEs kChoicesEs[settings::kChoiceCount] = {
     {"Traer sesión al frente", 3, kOpenShown, kOpenShown, kOpenAbout},
@@ -87,6 +94,7 @@ static const ChoiceEs kChoicesEs[settings::kChoiceCount] = {
     {"Mantener móvil conectado", 2, kBtShown, kBtShown, kBtAbout},
     {"Superposición", 4, kOverlayShown, kOverlayTitles, kOverlayAbout},
     {"App BMW debe", 4, kBmwShown, kBmwTitles, kBmwAbout},
+    {"Atenuaci\xc3\xb3n nocturna", 4, kNightDimShown, kNightDimShown, kNightDimAbout},
 };
 
 static const char* const kOverlayRowNameEs = "Mostrar esta información";

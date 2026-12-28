@@ -76,6 +76,7 @@ static inline void nbt_step_translate(const char* step, int spanish, char* out, 
         const char* es;
     } kSteps[] = {
         /* native_service.c */
+        {"USB found: enable in Settings > Connections > Wired", "USB detectado: actívalo en Ajustes > Conexiones > Cable"},
         {"CarPlay: starting", "CarPlay: iniciando"},
         {"Wireless: starting CarPlay", "Inalámbrico: iniciando CarPlay"},
         {"Wireless: starting the picture decoder", "Inalámbrico: iniciando decodificador"},

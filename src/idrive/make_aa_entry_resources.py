@@ -131,6 +131,8 @@ GERMAN = {
     300: 'Deinstallieren',
     301: 'CarPlay / Android Auto entfernen?',
     302: 'Deinstallation konnte nicht vorgemerkt werden',
+    304: 'Nachtdimmung',
+    305: 'USB-Geraet nicht aktiv',
 }
 ENGLISH = {
     1: 'CarPlay / Android Auto',
@@ -248,6 +250,8 @@ ENGLISH = {
     301: 'Uninstall CarPlay / Android Auto support?',
     302: 'Could not queue the uninstall',
     303: '(no entries)',
+    304: 'Night dimming',
+    305: 'USB device not enabled',
 }
 # Spanish (es-ES / es-US): keyed by the English text (as the web page's lang/es-ES/*.json), for ENGLISH's ids and the
 # XML's checkbox rows alike; a text missing here (or changed in English) stays English. Status lines (2..9) <= 25 chars,
@@ -356,6 +360,8 @@ SPANISH = {
     'Uninstall CarPlay / Android Auto support?': '¿Desinstalar CarPlay / Android Auto?',
     'Could not queue the uninstall': 'No se pudo programar la desinstalación',
     '(no entries)': '(sin entradas)',
+    'Night dimming': 'Atenuación nocturna',
+    'USB device not enabled': 'USB sin activar',
     # XML-only checkbox texts (assigned text IDs at build time below)
     'Limit supplied power for connected device': 'Limitar energía suministrada al dispositivo',
     'Show overlay on the left side': 'Mostrar superposición a la izquierda',
@@ -408,6 +414,7 @@ for texts in (GERMAN, ENGLISH, SPANISH_IDS):
     # "Settings." (79; 68 / 69 kept as aliases); under them what a long BACK does (109 / 110, user 2026-12-06); padded alike
     for i in (67, 68, 69, 79, 109, 110):
         texts[i] = ' ' * HOLD_PAD + texts[i]
+    texts[306] = ' ' * HOLD_PAD + texts[305]
 # The rows whose text is only in the XML: a checkbox's or a radiobutton's model is its tick (raBoolModel), so iDrive shows
 # the XML's text in every language. Each such text gets a text id (ENGLISH's if it has the text, else a new one from
 # STATIC_FIRST in the XML's order) and its row a textModel: a textIdModel of that id, its model id above the XML's highest

@@ -49,6 +49,21 @@ int main() {
     check("a short polygon: no crash", true);
     s.record(0xC05, bytes({0, 0x18, 1, 2, 3}));
     check("a picture: not drawn, not dirty", !s.dirty());
+    // Regression #369: area 0x23 (kLanes) hidden then cleared/redrawn and re-shown reports v:1
+    s.record(0x21B, bytes({0, 0x23, 0x04}));
+    s.record(0x21D, bytes({0, 0x23, 0, 0, 3, 2, 0, 10, 0, 10, 0, 20, 0, 20}));
+    s.record(0x204, bytes({0, 0x23, 1}));
+    j = s.json("6wb");
+    check("lanes initially visible", has(j, "\"35\":{\"v\":1,"), j);
+    s.record(0x204, bytes({0, 0x23, 0}));
+    j = s.json("6wb");
+    check("lanes hidden", has(j, "\"35\":{\"v\":0,"), j);
+    s.record(0x220, bytes({0, 0x23}));
+    s.record(0x21B, bytes({0, 0x23, 0x04}));
+    s.record(0x21D, bytes({0, 0x23, 0, 0, 3, 2, 0, 10, 0, 10, 0, 20, 0, 20}));
+    s.record(0x204, bytes({0, 0x23, 1}));
+    j = s.json("6wb");
+    check("lanes visible again after redraw", has(j, "\"35\":{\"v\":1,"), j);
     printf("%d checks, %d failed\n", g_n, g_bad);
     return g_bad != 0;
 }

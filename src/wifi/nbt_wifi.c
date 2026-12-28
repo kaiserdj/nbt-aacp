@@ -311,6 +311,21 @@ static void socket_room(int s, int what)
     }
 }
 
+static unsigned ap_channel_from_text(const char* text)
+{
+    const char* p = text;
+    while (p && *p) {
+        if (!strncmp(p, "channel ", 8)) {
+            unsigned ch = 0;
+            return sscanf(p + 8, "%u", &ch) == 1 ? ch : 0;
+        }
+        p = strchr(p, '\n');
+        if (p)
+            ++p;
+    }
+    return 0;
+}
+
 /* WIFI_AP_FILE for wired nbt_carplay (through .tmp + rename); removed when the access point goes down */
 static void ap_file(int up)
 {
@@ -324,6 +339,7 @@ static void ap_file(int up)
         char text[300], old[300];
         FILE* k;
         size_t n = 0;
+        unsigned old_ch;
         snprintf(text, sizeof(text), "ssid %s\npassphrase %s\nchannel %u\nbssid %s\n", g_up.ssid, g_up.passphrase,
                  g_up.channel, mac_text(g_up.bssid, m));
         f = fopen(WIFI_AP_FILE ".tmp", "w");
@@ -340,7 +356,11 @@ static void ap_file(int up)
             fclose(k);
         }
         old[n] = 0;
-        if (strcmp(old, text)) {
+        old_ch = ap_channel_from_text(old);
+        if (g_up.channel <= 14 && old_ch >= 36) {
+            say("wifi: keeping 5 GHz network in %s (ch %u) instead of 2.4 GHz ch %u", WIFI_AP_KEPT, old_ch,
+                g_up.channel);
+        } else if (strcmp(old, text)) {
             f = fopen(WIFI_AP_KEPT ".tmp", "w");
             if (f) {
                 fputs(text, f);

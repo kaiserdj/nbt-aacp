@@ -102,6 +102,7 @@
 #include "most/client.hpp"
 #include "kombi_list.hpp"
 #include "kombi_basic.hpp"
+#include "kombi_i18n.hpp"
 #include "mini_zin.hpp"
 #include "cluster_scene.hpp"
 #include "car/ccs_config.hpp"
@@ -445,6 +446,10 @@ void wheelValue(uint16_t fkt, uint8_t v) {
     if (nowMs() < g_listUntil) {                                         // scrolling iDrive's phone list
         if (fkt == 0xC30) g_listUntil = nowMs() + g_listHoldMs;
         printf("[Wheel] %s %02x: phone list open, not for the phone\n", fkt == 0xC30 ? "roller" : "push", v);
+        return;
+    }
+    if (access("/fs/ram3/nbt-aa-call", F_OK) == 0) {
+        printf("[Wheel] %s %02x: car call active, roller stays with iDrive\n", fkt == 0xC30 ? "roller" : "push", v);
         return;
     }
     // one step (up 0x80, down 0x7e) and the short push (on its release) go to the cluster's lists (kl, main thread),
@@ -4191,42 +4196,47 @@ void phoneList(bool favs) {
                 f[1].empty() ? std::string("-") : "dial " + f[1]);
     }
     if (g_cur.rows.empty()) {   // the iPhone sent no list (car 2026-12-03: none came): what works without one
-        addText("Redial", "redial");
-        addText("Phone app", "phoneapp");
-        addText(favs ? (have ? "No favourites" : "Favourites not available")
-                     : (have ? "No recent calls" : "Recent calls not available"), "");
+        const ki18n::Strings& tr = ki18n::currentStrings();
+        addText(tr.redial, "redial");
+        addText(tr.phoneApp, "phoneapp");
+        addText(favs ? (have ? tr.noFavs : tr.favsUnavail)
+                     : (have ? tr.noRecents : tr.recentsUnavail), "");
     }
     g_cur.focus = 1;
 }
 std::string callName() {
     if (!g_call.name.empty()) return g_call.name;
-    return g_call.number.empty() ? "Unknown number" : g_call.number;
+    return g_call.number.empty() ? std::string(ki18n::currentStrings().unknownNumber) : g_call.number;
 }
 void ringList() {
+    const ki18n::Strings& tr = ki18n::currentStrings();
     begin(kRing, phone(kombi::callInfo(2)), 0);
     addText(callName(), "");
-    addText("Accept", "accept");
-    addText("Reject", "reject");
+    addText(tr.accept, "accept");
+    addText(tr.reject, "reject");
     g_cur.focus = 2;
 }
 void dialList() {
+    const ki18n::Strings& tr = ki18n::currentStrings();
     begin(kDial, phone(kombi::callInfo(3)), 0);
     addText(callName(), "");
-    addText("Dialling number\xe2\x80\xa6", "");
-    addText("Hang up", "hangup");
+    addText(tr.dialling, "");
+    addText(tr.hangUp, "hangup");
     g_cur.focus = 3;
 }
 void callList() {
+    const ki18n::Strings& tr = ki18n::currentStrings();
     begin(kCall, phone(kombi::callInfo(3)), kTimeoutMs);
     if (!g_call.name.empty()) addText(g_call.name, "");
     if (!g_call.number.empty() || g_call.name.empty()) addText(g_call.number.empty() ? callName() : g_call.number, "");
-    addText("Hang up", "hangup");
+    addText(tr.hangUp, "hangup");
     g_cur.focus = (unsigned)g_cur.rows.size();
 }
 void endedList() {
+    const ki18n::Strings& tr = ki18n::currentStrings();
     begin(kEnded, phone(kombi::callInfo(1)), kEndedMs);
     addText(callName(), "");
-    addText("Call ended", "");
+    addText(tr.callEnded, "");
 }
 // a command for the iPhone (nbt_carplay, cp_iap2.c)
 void command(const std::string& c) {
@@ -4289,6 +4299,7 @@ void mediaKey(unsigned key, const char* what) {
 }
 
 bool callNow();
+bool carCallNow();
 // next / previous in the track list: the old title goes from it at once
 void skipTrack(nbt::most::Client& most, bool next) {
     titlewait::skipped(g_titleWait, nowTitle(), next, nowMs());   // before the key: the title of the song left
@@ -4304,7 +4315,7 @@ void keepTitle(nbt::most::Client& most, long long hmi, bool hmiFree, long long n
     static long long next = 0;
     if (g_basic || g_cur.kind != kNone || now < next) return;
     next = now + 500;
-    if (!hmiFree || g_lastSource != (int)g_auxSource || callNow() || !trackList()) return;
+    if (!hmiFree || g_lastSource != (int)g_auxSource || callNow() || carCallNow() || !trackList()) return;
     const std::string t = shownTitle();
     if (!titlewait::keepDue(g_kept, t, hmi > g_closedMs ? hmi : g_closedMs, now)) return;
     mediaList(2);
@@ -4350,29 +4361,31 @@ void overlaySet(int mode) {
     printf("[Cluster] overlay: %s (kept for the next session)\n", names[mode]);
 }
 void menuList(unsigned focus) {
+    const ki18n::Strings& tr = ki18n::currentStrings();
     begin(kMenu, kombi::stationListInfo(), kTimeoutMs);
-    std::string avg = "Start average";   // the texts: user 2026-12-03
+    std::string avg = tr.startAvg;   // the texts: user 2026-12-03
     if (access("/fs/ram3/nbt-aa-avgspeed", F_OK) == 0) {
         std::string v;   // nbt_decoder: the average so far, once a second ("--" before the first second)
         readText("/fs/ram3/nbt-aa-avgspeed-now", v);
         v = split(v, '\n')[0];
         char b[16] = "--";
         if (!v.empty() && v[0] != '-') snprintf(b, sizeof(b), "%.0f", atof(v.c_str()));
-        avg = std::string("Average ") + b + " km/h";
+        avg = std::string(tr.avgPrefix) + b + " km/h";
     }
     add(kombi::stationRow(avg), "avg");
-    add(kombi::stationRow("Trip"), "mode 0");
-    add(kombi::stationRow("Vehicle"), "mode 1");
-    add(kombi::stationRow("Hidden"), "mode 2");
-    add(kombi::stationRow("Large"), "mode 3");
+    add(kombi::stationRow(tr.trip), "mode 0");
+    add(kombi::stationRow(tr.vehicle), "mode 1");
+    add(kombi::stationRow(tr.hidden), "mode 2");
+    add(kombi::stationRow(tr.large), "mode 3");
     const bool alt = access(rt("decoder.altoverlay").c_str(), F_OK) == 0;
-    add(kombi::stationRow(alt ? "Alt. position: on" : "Alt. position: off"), "alt");
+    add(kombi::stationRow(alt ? tr.altOn : tr.altOff), "alt");
     g_cur.active = 2 + overlayMode();
     g_cur.focus = focus ? focus : 1;
 }
 
 // --- the steering wheel ---
 bool callNow() { return g_call.st >= 1 && g_call.st <= 5; }
+bool carCallNow() { return access("/fs/ram3/nbt-aa-call", F_OK) == 0; }
 bool moveFocus(int dir) {
     for (int i = (int)g_cur.focus - 1 + dir; i >= 0 && i < (int)g_cur.rows.size(); i += dir)
         if (!g_cur.act[i].empty()) { g_cur.focus = (unsigned)i + 1; return true; }
@@ -4426,9 +4439,14 @@ void callAgain(nbt::most::Client& most, const char* why) {
 // push on the arrow skips). CarPlay and Android Auto alike (user 2026-12-04); an Android Auto phone that has sent no
 // title yet: the skip at once, as before (trackList).
 void onTurn(nbt::most::Client& most, int dir) {
+    if (carCallNow()) return;
     if (g_cur.kind == kMedia && directSkip()) {
-        if (g_basic) titlewait::skipped(g_titleWait, nowTitle(), dir > 0, nowMs());
+        if (g_basic) titlewait::skipped(g_titleWait, nowTitle(), (dir > 0 ? g_wheelDown : g_wheelUp) == 87, nowMs());
         mediaKey(dir > 0 ? g_wheelDown : g_wheelUp, dir > 0 ? "WHEEL_DOWN" : "WHEEL_UP");
+        if (g_basic && trackList()) {
+            mediaTitleOnly();
+            show(most, "direct-skip");
+        }
         extend();
         if (g_basic) g_cur.againAt = nowMs() + kAgainMs;
         return;
@@ -4441,7 +4459,7 @@ void onTurn(nbt::most::Client& most, int dir) {
     if (callNow()) { callAgain(most, "turn"); return; }   // no track skips during the iPhone's call
     if (!wheelAllowed(dir > 0 ? "WHEEL_DOWN" : "WHEEL_UP")) return;
     if (directSkip()) {
-        if (g_basic) titlewait::skipped(g_titleWait, nowTitle(), dir > 0, nowMs());
+        if (g_basic) titlewait::skipped(g_titleWait, nowTitle(), (dir > 0 ? g_wheelDown : g_wheelUp) == 87, nowMs());
         mediaKey(dir > 0 ? g_wheelDown : g_wheelUp, dir > 0 ? "WHEEL_DOWN" : "WHEEL_UP");
         if (g_basic && trackList()) {
             mediaTitleOnly();
@@ -4461,6 +4479,7 @@ void onTurn(nbt::most::Client& most, int dir) {
     mediaKey(dir > 0 ? g_wheelDown : g_wheelUp, dir > 0 ? "WHEEL_DOWN" : "WHEEL_UP");
 }
 void onPush(nbt::most::Client& most) {
+    if (carCallNow()) return;
     if (g_cur.kind != kNone && g_cur.focus && !g_cur.act[g_cur.focus - 1].empty()) {
         const std::string a = g_cur.act[g_cur.focus - 1];
         extend();
@@ -4479,6 +4498,7 @@ void onPush(nbt::most::Client& most) {
     mediaKey(g_wheelPush, "WHEEL_PUSH");
 }
 void onLong(nbt::most::Client& most) {
+    if (carCallNow()) return;
     if (g_cur.kind == kRecents || g_cur.kind == kFavs) { phoneList(g_cur.kind == kRecents); show(most, "long push"); return; }
     if (g_cur.kind == kRing || g_cur.kind == kDial) return;
     if (g_cur.kind == kMenu) { close(most, "long push"); return; }
@@ -4671,7 +4691,10 @@ void step(nbt::most::Client& most) {
             g_zinNavNearSent = false;
         }
         if (g_basic && g_cur.kind == kNone) {
-            if (navAllowed && ns.active) {
+            if (carCallNow()) {
+                g_navSentMs = 0;
+                g_navShowing = false;
+            } else if (navAllowed && ns.active) {
                 if (ns.type != g_navManType || ns.road != g_navManRoad) {
                     g_navManType = ns.type;
                     g_navManRoad = ns.road;
@@ -4681,8 +4704,8 @@ void step(nbt::most::Client& most) {
                 const bool nearTurn = (ns.distM >= 0 && ns.distM <= 300);
                 const bool shouldShow = alwaysOn || nearTurn || now < g_navShowUntilMs;
                 if (shouldShow) {
-                    const std::string nt = kbasic::navText(ns.type, ns.exitNo, ns.angle, ns.hasAngle,
-                                                           ns.distText, ns.distM, ns.road, kbasic::isSpanish(), ns.unit);
+                    const std::string nt = kbasic::navTextLang(ns.type, ns.exitNo, ns.angle, ns.hasAngle,
+                                                               ns.distText, ns.distM, ns.road, ki18n::currentLang(), ns.unit);
                     if (nt != g_navLastText || !g_navShowing || now - g_navSentMs >= 12000) {
                         sendLine(most, kbasic::navLine(nt));
                         if (nt != g_navLastText || !g_navShowing)
@@ -4728,6 +4751,16 @@ void step(nbt::most::Client& most) {
     // an HMI that never answers says nothing of its lists: no key of the wheel for 10 s, then none is up
     keepTitle(most, hmi, heard ? hmiClosed || !hmi : now - g_carKeyMs > 10000, now);
     if (g_cur.kind == kNone) return;
+    if (carCallNow()) {
+        printf("[Cluster] %s yielded (car call)\n", kKindName[g_cur.kind]);
+        g_cur.kind = kNone;
+        g_cur.until = 0;
+        g_cur.againAt = 0;
+        g_cur.lateAt = 0;
+        listFile(false);
+        g_closedMs = now;
+        return;
+    }
     if (!sessNow) { close(most, "no session"); return; }
     if ((g_cur.kind == kRing && g_call.st != 2) || (g_cur.kind == kDial && !(g_call.st == 1 || g_call.st == 3))) {
         close(most, "call state");
