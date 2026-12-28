@@ -101,6 +101,7 @@
 //              NBT_KNOB_INVERT=1, NBT_KEY_<MENU|BACK|OPTIONS|COM|MEDIA|NAV|MAP>=keycode (0 = keep for iDrive)
 #include "most/client.hpp"
 #include "kombi_list.hpp"
+#include "kombi_i18n.hpp"
 #include "cluster_scene.hpp"
 #include "car/ccs_config.hpp"
 #include "car/ccs_input.hpp"
@@ -3883,42 +3884,47 @@ void phoneList(bool favs) {
                 f[1].empty() ? std::string("-") : "dial " + f[1]);
     }
     if (g_cur.rows.empty()) {   // the iPhone sent no list (car 2026-12-03: none came): what works without one
-        addText("Redial", "redial");
-        addText("Phone app", "phoneapp");
-        addText(favs ? (have ? "No favourites" : "Favourites not available")
-                     : (have ? "No recent calls" : "Recent calls not available"), "");
+        const ki18n::Strings& tr = ki18n::currentStrings();
+        addText(tr.redial, "redial");
+        addText(tr.phoneApp, "phoneapp");
+        addText(favs ? (have ? tr.noFavs : tr.favsUnavail)
+                     : (have ? tr.noRecents : tr.recentsUnavail), "");
     }
     g_cur.focus = 1;
 }
 std::string callName() {
     if (!g_call.name.empty()) return g_call.name;
-    return g_call.number.empty() ? "Unknown number" : g_call.number;
+    return g_call.number.empty() ? std::string(ki18n::currentStrings().unknownNumber) : g_call.number;
 }
 void ringList() {
+    const ki18n::Strings& tr = ki18n::currentStrings();
     begin(kRing, phone(kombi::callInfo(2)), 0);
     addText(callName(), "");
-    addText("Accept", "accept");
-    addText("Reject", "reject");
+    addText(tr.accept, "accept");
+    addText(tr.reject, "reject");
     g_cur.focus = 2;
 }
 void dialList() {
+    const ki18n::Strings& tr = ki18n::currentStrings();
     begin(kDial, phone(kombi::callInfo(3)), 0);
     addText(callName(), "");
-    addText("Dialling number\xe2\x80\xa6", "");
-    addText("Hang up", "hangup");
+    addText(tr.dialling, "");
+    addText(tr.hangUp, "hangup");
     g_cur.focus = 3;
 }
 void callList() {
+    const ki18n::Strings& tr = ki18n::currentStrings();
     begin(kCall, phone(kombi::callInfo(3)), kTimeoutMs);
     if (!g_call.name.empty()) addText(g_call.name, "");
     if (!g_call.number.empty() || g_call.name.empty()) addText(g_call.number.empty() ? callName() : g_call.number, "");
-    addText("Hang up", "hangup");
+    addText(tr.hangUp, "hangup");
     g_cur.focus = (unsigned)g_cur.rows.size();
 }
 void endedList() {
+    const ki18n::Strings& tr = ki18n::currentStrings();
     begin(kEnded, phone(kombi::callInfo(1)), kEndedMs);
     addText(callName(), "");
-    addText("Call ended", "");
+    addText(tr.callEnded, "");
 }
 // a command for the iPhone (nbt_carplay, cp_iap2.c)
 void command(const std::string& c) {
@@ -3994,23 +4000,24 @@ void overlaySet(int mode) {
     printf("[Cluster] overlay: %s (kept for the next session)\n", names[mode]);
 }
 void menuList(unsigned focus) {
+    const ki18n::Strings& tr = ki18n::currentStrings();
     begin(kMenu, kombi::stationListInfo(), kTimeoutMs);
-    std::string avg = "Start average";   // the texts: user 2026-12-03
+    std::string avg = tr.startAvg;   // the texts: user 2026-12-03
     if (access("/fs/ram3/nbt-aa-avgspeed", F_OK) == 0) {
         std::string v;   // nbt_decoder: the average so far, once a second ("--" before the first second)
         readText("/fs/ram3/nbt-aa-avgspeed-now", v);
         v = split(v, '\n')[0];
         char b[16] = "--";
         if (!v.empty() && v[0] != '-') snprintf(b, sizeof(b), "%.0f", atof(v.c_str()));
-        avg = std::string("Average ") + b + " km/h";
+        avg = std::string(tr.avgPrefix) + b + " km/h";
     }
     add(kombi::stationRow(avg), "avg");
-    add(kombi::stationRow("Trip"), "mode 0");
-    add(kombi::stationRow("Vehicle"), "mode 1");
-    add(kombi::stationRow("Hidden"), "mode 2");
-    add(kombi::stationRow("Large"), "mode 3");
+    add(kombi::stationRow(tr.trip), "mode 0");
+    add(kombi::stationRow(tr.vehicle), "mode 1");
+    add(kombi::stationRow(tr.hidden), "mode 2");
+    add(kombi::stationRow(tr.large), "mode 3");
     const bool alt = access(rt("decoder.altoverlay").c_str(), F_OK) == 0;
-    add(kombi::stationRow(alt ? "Alt. position: on" : "Alt. position: off"), "alt");
+    add(kombi::stationRow(alt ? tr.altOn : tr.altOff), "alt");
     g_cur.active = 2 + overlayMode();
     g_cur.focus = focus ? focus : 1;
 }
