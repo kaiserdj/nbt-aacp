@@ -68,28 +68,51 @@ static inline int car_iba_target_is_mini(const char* target)
 
 /* Prefer the /mnt/data/iba symlink target (e.g. /mnt/data/iba -> /mnt/data/iba.mini) so units that ship multiple
  * iba.* directories are not misidentified; fall back to MINI_IBA_PATH existence only when readlink() fails. */
-static inline int car_iba_is_mini(void)
+static inline int car_iba_is_mini_at(const char* root, const char** from_out)
 {
+    const char* p = root ? root : "";
+    char path[256];
 #ifndef _WIN32
     char target[128];
-    const ssize_t n = readlink(MINI_IBA_LINK, target, sizeof(target) - 1);
+    ssize_t n;
+    snprintf(path, sizeof(path), "%s%s", p, MINI_IBA_LINK);
+    n = readlink(path, target, sizeof(target) - 1);
     if (n > 0) {
         target[n] = 0;
-        return car_iba_target_is_mini(target);
+        if (car_iba_target_is_mini(target)) {
+            if (from_out)
+                *from_out = MINI_IBA_LINK " -> iba.mini";
+            return 1;
+        }
+        return 0;
     }
 #endif
-    return access(MINI_IBA_PATH, F_OK) == 0;
+    snprintf(path, sizeof(path), "%s%s", p, MINI_IBA_PATH);
+    if (access(path, F_OK) == 0) {
+        if (from_out)
+            *from_out = MINI_IBA_PATH;
+        return 1;
+    }
+    return 0;
+}
+
+static inline int car_iba_is_mini(void)
+{
+    return car_iba_is_mini_at("", 0);
 }
 
 /* car make: CAR_MAKE_FILE override, else NBT_CAR_MAKE env, else "MINI" when /mnt/data/iba -> iba.mini (fallback MINI_IBA_PATH), else "BMW" */
-static inline void car_make_get(char* out, size_t size)
+static inline void car_make_get_from(const char* root, char* out, size_t size, const char** from_out)
 {
+    const char* p = root ? root : "";
+    char path[256];
     FILE* f;
     const char* env;
     if (!size)
         return;
     out[0] = 0;
-    f = fopen(CAR_MAKE_FILE, "r");
+    snprintf(path, sizeof(path), "%s%s", p, CAR_MAKE_FILE);
+    f = fopen(path, "r");
     if (f) {
         if (fgets(out, (int)size, f)) {
             size_t n = strlen(out), a = 0;
@@ -101,30 +124,65 @@ static inline void car_make_get(char* out, size_t size)
                 memmove(out, out + a, n - a + 1);
         }
         fclose(f);
-        if (out[0])
+        if (out[0]) {
+            if (from_out)
+                *from_out = "package file car-make";
             return;
+        }
     }
     env = getenv("NBT_CAR_MAKE");
     if (env && env[0]) {
         snprintf(out, size, "%s", env);
+        if (from_out)
+            *from_out = "NBT_CAR_MAKE";
         return;
     }
-    snprintf(out, size, "%s", car_iba_is_mini() ? "MINI" : "BMW");
+    if (car_iba_is_mini_at(p, from_out)) {
+        snprintf(out, size, "MINI");
+        return;
+    }
+    snprintf(out, size, "BMW");
+    if (from_out)
+        *from_out = "default";
+}
+
+static inline void car_make_get(char* out, size_t size)
+{
+    car_make_get_from("", out, size, 0);
+}
+
+static inline int car_is_mini_at(const char* root)
+{
+    char make[24];
+    car_make_get_from(root, make, sizeof(make), 0);
+    return car_make_is_mini(make);
 }
 
 static inline int car_is_mini(void)
 {
-    char make[24];
-    car_make_get(make, sizeof(make));
-    return car_make_is_mini(make);
+    return car_is_mini_at("");
 }
 
 /* 1 if MINI rounded-bezel insets should be active (manual mini-screen flag, or auto-detected MINI without split800 / mini-screen.off) */
+static inline int car_mini_screen_at(const char* root)
+{
+    const char* p = root ? root : "";
+    char path[256];
+    snprintf(path, sizeof(path), "%s%s", p, MINI_SCREEN_FILE);
+    if (access(path, F_OK) == 0)
+        return 1;
+    if (!car_is_mini_at(p))
+        return 0;
+    snprintf(path, sizeof(path), "%s%s", p, SPLIT800_FILE);
+    if (access(path, F_OK) == 0)
+        return 0;
+    snprintf(path, sizeof(path), "%s%s", p, MINI_SCREEN_OFF_FILE);
+    return access(path, F_OK) != 0;
+}
+
 static inline int car_mini_screen(void)
 {
-    if (access(MINI_SCREEN_FILE, F_OK) == 0)
-        return 1;
-    return car_is_mini() && access(SPLIT800_FILE, F_OK) != 0 && access(MINI_SCREEN_OFF_FILE, F_OK) != 0;
+    return car_mini_screen_at("");
 }
 
 /* text: a CDS value ({"VIN":"WBA..."}), a whole VIN or its last 7 characters. The last run of exactly 17 or 7 letters and

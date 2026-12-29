@@ -46,6 +46,7 @@
 #include <dirent.h>
 #include <strings.h>
 #include "nbt_devices.h"
+#include "../wifi/vin7.h"
 
 #define RUNTIME_DIR "/fs/ram3/nbt-aa-native"
 #define CARPLAY_HOLD RUNTIME_DIR "/carplay.go"   /* nbt_carplay --hold: iDrive is up */
@@ -1050,24 +1051,14 @@ static void drive_side(void)
  * --size. Only with the car's hardware decoder (nbt_decoder --hw: its stream is reconfigured in place for the new size);
  * decoding in software, a stream's size is fixed for the boot, so the boot's layout stays (logged). */
 #define PKG_DIR "/var/opt/hmi/data/rw/NbtAndroidAutoRT/"
-#define MINI_IBA_LINK "/mnt/data/iba"
-#define MINI_IBA_DIR "/mnt/data/iba.mini"
-#define CAR_MAKE_PKG PKG_DIR "car-make"
 #define CAR_MODEL_PKG PKG_DIR "car-model"
 #define VID_INSETS_PKG PKG_DIR "vid.insets"
-#define MINI_SCREEN_OFF_PKG PKG_DIR "mini-screen.off"
 
 static int g_dmode;              /* decoder mode (main) */
 static int g_dmode_sharp = 1;    /* decoder mode: full width (1280x720 canvas, top 480 rows); 0: 800x480 */
 static int g_layout_hw;          /* nbt_decoder decodes on the car's hardware (main): the layout follows each session */
-static int g_car_is_mini;        /* auto-detected via /mnt/data/iba -> iba.mini (fallback iba.mini) or overridden */
 static int g_has_pkg_insets;
 static char g_pkg_insets[32];
-
-static char ascii_lower(char c)
-{
-    return (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
-}
 
 static int read_pkg_line(const char* path, char* buf, size_t sz)
 {
@@ -1095,19 +1086,6 @@ static int read_pkg_line(const char* path, char* buf, size_t sz)
     return buf[0] != 0;
 }
 
-static int is_mini_make(const char* make)
-{
-    static const char kMini[] = "mini";
-    size_t i;
-    if (!make || !*make)
-        return 0;
-    for (i = 0; kMini[i]; ++i) {
-        if (ascii_lower(make[i]) != kMini[i])
-            return 0;
-    }
-    return make[i] == 0;
-}
-
 static int valid_insets(const char* s)
 {
     int part;
@@ -1128,71 +1106,9 @@ static int valid_insets(const char* s)
     return *p == 0;
 }
 
-static int iba_target_is_mini(const char* target)
-{
-    size_t n;
-    if (!target || !target[0])
-        return 0;
-    n = strlen(target);
-    if (n > 1 && target[n - 1] == '/')
-        --n;
-    if (n == 8 && memcmp(target, "iba.mini", 8) == 0)
-        return 1;
-    return n > 8 && memcmp(target + n - 9, "/iba.mini", 9) == 0;
-}
-
-static int iba_is_mini(const char** from_out)
-{
-#ifndef _WIN32
-    char target[128];
-    const ssize_t n = readlink(MINI_IBA_LINK, target, sizeof(target) - 1);
-    if (n > 0) {
-        target[n] = 0;
-        if (iba_target_is_mini(target)) {
-            *from_out = "/mnt/data/iba -> iba.mini";
-            return 1;
-        }
-        return 0;
-    }
-#endif
-    if (access(MINI_IBA_DIR, F_OK) == 0) {
-        *from_out = MINI_IBA_DIR;
-        return 1;
-    }
-    return 0;
-}
-
-static void detect_car_make(char* buf, size_t sz, const char** from_out)
-{
-    const char* env;
-    if (read_pkg_line(CAR_MAKE_PKG, buf, sz)) {
-        *from_out = "package file car-make";
-        return;
-    }
-    env = getenv("NBT_CAR_MAKE");
-    if (env && env[0]) {
-        snprintf(buf, sz, "%s", env);
-        *from_out = "NBT_CAR_MAKE";
-        return;
-    }
-    if (iba_is_mini(from_out)) {
-        snprintf(buf, sz, "MINI");
-        return;
-    }
-    snprintf(buf, sz, "BMW");
-    *from_out = "default";
-}
-
-static int mini_screen_active(void)
-{
-    if (access(PKG_DIR "mini-screen", F_OK) == 0)
-        return 1;
-    return g_car_is_mini && access(PKG_DIR "split800", F_OK) != 0 && access(MINI_SCREEN_OFF_PKG, F_OK) != 0;
-}
-
 static void apply_aa_insets(int sharp, int split)
 {
-    const int mini = mini_screen_active();
+    const int mini = car_mini_screen();
     const char* insets = g_has_pkg_insets ? g_pkg_insets
                          : (!mini ? (sharp ? "0,240,0,0" : "0,0,0,0")
                                   : (sharp ? "0,240,40,40" : split ? "0,0,0,25" : "0,0,25,25"));
@@ -1204,7 +1120,7 @@ static void layout_session(void)
     static int last = -1;
     if (!g_dmode)
         return;
-    const int mini = mini_screen_active();
+    const int mini = car_mini_screen();
     const int split = !mini && access(PKG_DIR "split800", F_OK) == 0;
     const int layout = split ? 1 : mini ? 2 : 0;
     static const char* const name[] = {"full screen", "split screen", "MINI"};
@@ -1630,10 +1546,11 @@ int main(int argc, char** argv)
     {
         char car_make[32], car_model[32];
         const char* make_from = "default";
-        detect_car_make(car_make, sizeof(car_make), &make_from);
-        g_car_is_mini = is_mini_make(car_make);
+        int is_mini;
+        car_make_get_from("", car_make, sizeof(car_make), &make_from);
+        is_mini = car_make_is_mini(car_make);
         if (!read_pkg_line(CAR_MODEL_PKG, car_model, sizeof(car_model)))
-            snprintf(car_model, sizeof(car_model), "%s", g_car_is_mini ? "MINI" : "F07");
+            snprintf(car_model, sizeof(car_model), "%s", is_mini ? "MINI" : "F07");
         g_has_pkg_insets = read_pkg_line(VID_INSETS_PKG, g_pkg_insets, sizeof(g_pkg_insets)) &&
                            valid_insets(g_pkg_insets);
         setenv("NBT_SDR_IDENTITY", "1", 1);
@@ -1641,12 +1558,12 @@ int main(int argc, char** argv)
         setenv("NBT_HU_MAKE", car_make, 1);
         setenv("NBT_CAR_MODEL", car_model, 1);
         printf("[native] car identity: make=%s (%s), model=%s, mini-screen=%s\n", car_make, make_from, car_model,
-               mini_screen_active() ? "on" : "off");
+               car_mini_screen() ? "on" : "off");
         /* Phone canvas 800x480 (NBT_VID_RES=1 in capture). 0,180,0,0 leaves 800x300 = 8:3 shape of 1280x480. */
         if (g_has_pkg_insets)
             setenv("NBT_VID_INSETS", g_pkg_insets, 1);
         else
-            setenv("NBT_VID_INSETS", mini_screen_active() ? "0,180,25,25" : "0,180,0,0", 0);
+            setenv("NBT_VID_INSETS", car_mini_screen() ? "0,180,25,25" : "0,180,0,0", 0);
     }
     /* pad each H.264 access unit to 8 KB with a filler NAL so the decoder's byte buffers fill quickly (input lag) */
     setenv("NBT_AA_PAD", "8192", 0);
@@ -1807,7 +1724,7 @@ int main(int argc, char** argv)
         setenv("NBT_VID_RES", sharp ? "2" : "1", 1);
         apply_aa_insets(sharp, gsplit);
         printf("[native] video insets: %s (%s)\n", getenv("NBT_VID_INSETS"),
-               g_has_pkg_insets ? "package file vid.insets" : (mini_screen_active() ? "MINI rounded bezel" : "default"));
+               g_has_pkg_insets ? "package file vid.insets" : (car_mini_screen() ? "MINI rounded bezel" : "default"));
         if (gsplit || sharp)
             unsetenv("NBT_VID_PAR");
         else
